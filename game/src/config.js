@@ -21,6 +21,11 @@ export const SORTIES = [
     brief: 'One approach, fading light. Fly the pattern through 3 gates, then touch down slow, level and gentle on the home strip.',
     meta: '3 GATES · GRADED TOUCHDOWN', fuel: 110, wind: 0.35, timePar: 170,
   },
+  {
+    id: 'dash', no: 'SORTIE 04', name: 'Harbour Dash', icon: '⚓',
+    brief: 'Low-level sprint past the lighthouse, the town roofs and the moored fleet. Buzz landmarks for near-miss bonuses — hull is the price.',
+    meta: '6 CHECKPOINTS · NEAR-MISS BONUS · LOW LEVEL', fuel: 130, wind: 0.5, timePar: 140,
+  },
 ];
 
 export const TUNING = {

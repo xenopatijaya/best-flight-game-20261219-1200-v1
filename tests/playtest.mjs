@@ -62,7 +62,7 @@ try {
 
   await navigate(base);
   check('menu title SOLSTICE POST', await evaluate(`document.querySelector('h1').textContent.includes('SOLSTICE')`));
-  check('3 sortie cards', await evaluate(`document.querySelectorAll('.card').length`) === 3);
+  check('4 sortie cards', await evaluate(`document.querySelectorAll('.card').length`) === 4);
   check('3 plane cards', await evaluate(`document.querySelectorAll('.plane').length`) === 3);
   await evaluate(`document.getElementById('btn-how').click()`);
   check('howto opens', await evaluate(`!document.getElementById('howto').classList.contains('hidden')`));

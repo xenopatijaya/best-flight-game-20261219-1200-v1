@@ -33,9 +33,11 @@ function buildMenu() {
     <button class="plane ${i === selPlane ? 'sel' : ''}" data-plane="${i}">
       <b style="color:${p.paint === '#f2b705' ? '#ffc857' : '#8be0d4'}">✈ ${p.name}</b>
       <span>${p.role} · top ${p.topKmh} km/h · hull ${p.hull}</span>
+      <span class="bars"><i style="width:${Math.round(p.topKmh / 4)}%"></i><i style="width:${Math.round(p.agility * 72)}%"></i><i style="width:${Math.round(p.hull / 1.5)}%"></i></span>
+      <span class="barlabels">SPEED&nbsp;&nbsp;AGILITY&nbsp;&nbsp;HULL</span>
     </button>`).join('');
   const wins = store.get('wins', 0), flights = store.get('flights', 0);
-  $('menu-stats').innerHTML = `<span>✈ ${flights} sorties flown</span><span>★ ${wins} delivered</span><span>◎ 3 sorties · 3 seaplanes · 11 islands</span>`;
+  $('menu-stats').innerHTML = `<span>✈ ${flights} sorties flown</span><span>★ ${wins} delivered</span><span>◎ 4 sorties · 3 seaplanes · 11 islands · medals ★★★</span>`;
   document.querySelectorAll('[data-sortie]').forEach((el) => el.onclick = () => { selSortie = +el.dataset.sortie; store.set('sortie', selSortie); sfx.click(); buildMenu(); stageMenuBackdrop(); });
   document.querySelectorAll('[data-plane]').forEach((el) => el.onclick = () => { selPlane = +el.dataset.plane; store.set('plane', selPlane); sfx.click(); buildMenu(); stageMenuBackdrop(); });
 }
@@ -52,6 +54,7 @@ function startSortie() {
   plane = newPlane(PLANES[selPlane], SORTIES[selSortie].fuel);
   if (SORTIES[selSortie].id === 'drop') Object.assign(plane, { x: -620, y: 300, z: -1250, heading: 0 });
   if (SORTIES[selSortie].id === 'landing') Object.assign(plane, { x: 900, y: 320, z: -900, heading: -0.7 });
+  if (SORTIES[selSortie].id === 'dash') Object.assign(plane, { x: 60, y: 150, z: -420, heading: 0.45 });
   screen = 'play'; paused = false; time = 0;
   $('menu').classList.add('hidden'); $('result').classList.add('hidden'); $('howto').classList.add('hidden');
   store.set('flights', store.get('flights', 0) + 1);
@@ -122,6 +125,7 @@ function frame(ts) {
     for (const e of stepSortie(sortie, plane, dt, time, ev)) {
       if (e === 'ring') sfx.ring(false); if (e === 'ring-clean') sfx.ring(true);
       if (e === 'drop-hit') sfx.hit(); if (e === 'drop-miss') sfx.miss();
+      if (e === 'buzz') sfx.ring(true);
     }
     engineSound(plane.throttle, plane.boosting, true);
     if (sortie.done) setTimeout(showResult, 900);
@@ -158,20 +162,20 @@ function stageShot(name) {
   screen = 'play'; paused = true;
   if (name === 'cover') {
     selSortie = 0; sortie = newSortie(SORTIES[0]); plane = newPlane(PLANES[0], 132);
-    Object.assign(plane, { x: 60, y: 168, z: 90, heading: -0.14, bank: -0.38, pitch: 0.05, speed: 88, throttle: 0.92, boosting: true, boost: 64 });
-    sortie.score = 1450; sortie.idx = 0; sortie.banner = 'RING 1/8 — THREAD THE LANTERN'; sortie.bannerSub = 'Clean centre refills boost · 317 km/h and climbing'; sortie.bannerT = 9;
+    Object.assign(plane, { x: 60, y: 168, z: 90, heading: -0.14, bank: -0.3, pitch: 0.06, speed: 88, throttle: 0.92, boosting: true, boost: 64, vy: 4.6 });
+    sortie.score = 1450; sortie.idx = 0; sortie.combo = 3; sortie.banner = 'RING 1/8 — THREAD THE LANTERN'; sortie.bannerSub = 'Clean centre refills boost · 317 km/h and climbing'; sortie.bannerT = 9;
     time = 6.4;
   } else if (name === 'drop') {
     selSortie = 1; sortie = newSortie(SORTIES[1]); plane = newPlane(PLANES[0], 121);
     const ship = shipAt(12);
-    Object.assign(plane, { x: ship.x + 45, y: 205, z: ship.z + 350, heading: -0.2, bank: 0.34, pitch: -0.04, speed: 79, throttle: 0.8, boost: 48 });
-    sortie.delivered = 1; sortie.cratesLeft = 3; sortie.score = 900;
-    sortie.crates.push({ x: ship.x + 18, y: 118, z: ship.z + 125, vx: 0, vz: 0, vy: 0, spin: 1, landed: false, hit: false });
+    Object.assign(plane, { x: ship.x - 190, y: 195, z: ship.z + 330, heading: 0.42, bank: 0.3, pitch: -0.05, speed: 79, throttle: 0.8, boost: 48, vy: -2.8 });
+    sortie.delivered = 1; sortie.cratesLeft = 3; sortie.score = 900; sortie.combo = 2;
+    sortie.crates.push({ x: ship.x - 60, y: 118, z: ship.z + 130, vx: 0, vz: 0, vy: 0, spin: 1, landed: false, hit: false });
     sortie.banner = 'MEDKIT AWAY — AIM UPWIND'; sortie.bannerSub = 'Gusts shove the crate · delivered 1/3'; sortie.bannerT = 9;
     time = 12;
   } else if (name === 'landing') {
     selSortie = 2; sortie = newSortie(SORTIES[2]); plane = newPlane(PLANES[0], 74);
-    Object.assign(plane, { x: 14, y: 66, z: 835, heading: 0.03, bank: 0.07, pitch: -0.03, speed: 47, throttle: 0.42, boost: 80 });
+    Object.assign(plane, { x: 10, y: 62, z: 870, heading: 0.02, bank: 0.05, pitch: -0.03, speed: 47, throttle: 0.42, boost: 80, vy: -2.4 });
     sortie.idx = 3; sortie.score = 2100;
     sortie.banner = 'FINAL — RUNWAY 36 AHEAD'; sortie.bannerSub = '169 km/h · sink gentle · centre the strip'; sortie.bannerT = 9;
     time = 9.1;

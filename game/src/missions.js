@@ -1,21 +1,21 @@
 // Sortie objectives: ring threading, crate drops, graded landing, scoring.
 import { TUNING, clamp } from './config.js';
-import { RINGS, GATES, shipAt, terrainHeight, dist3 } from './world.js';
+import { RINGS, GATES, DASH, LANDMARKS, shipAt, terrainHeight, dist3 } from './world.js';
 import { gradeLanding, forwardVec } from './flight.js';
 
 export function newSortie(sortieDef) {
-  const targets = sortieDef.id === 'rings' ? RINGS : sortieDef.id === 'landing' ? GATES : [];
+  const targets = sortieDef.id === 'rings' ? RINGS : sortieDef.id === 'landing' ? GATES : sortieDef.id === 'dash' ? DASH : [];
   return {
     def: sortieDef, t: 0, score: 0, idx: 0, targets,
     cratesLeft: sortieDef.id === 'drop' ? 5 : 0, delivered: 0, crates: [],
     banner: sortieDef.name.toUpperCase(), bannerSub: sortieDef.brief, bannerT: 5,
-    done: false, won: false, note: '', landing: null, bestCombo: 0, combo: 0, clean: 0,
+    done: false, won: false, note: '', landing: null, bestCombo: 0, combo: 0, clean: 0, buzzed: new Set(),
   };
 }
 export function objectiveOf(s, time) {
   if (s.def.id === 'drop') { const ship = shipAt(time); return { x: ship.x, y: 26, z: ship.z, label: 'FEVER SHIP' }; }
   const t = s.targets[s.idx];
-  return t ? { ...t, label: s.def.id === 'rings' ? `RING ${s.idx + 1}/8` : `GATE ${s.idx + 1}/3` } : { x: 0, y: 19, z: 350, label: 'RUNWAY 36' };
+  return t ? { ...t, label: s.def.id === 'rings' ? `RING ${s.idx + 1}/8` : s.def.id === 'dash' ? `CHECKPOINT ${s.idx + 1}/6` : `GATE ${s.idx + 1}/3` } : { x: 0, y: 19, z: 350, label: 'RUNWAY 36' };
 }
 
 export function dropCrate(s, plane) {
@@ -44,6 +44,17 @@ export function stepSortie(s, plane, dt, time, flightEvent) {
     s.bannerSub = clean ? 'Boost refilled. The lanterns approve.' : 'Through — centre it for bonus + boost.';
     s.bannerT = 2.4; events.push(clean ? 'ring-clean' : 'ring');
     if (s.idx >= s.targets.length && s.def.id === 'rings') finish(s, plane, true, 'Every lantern lit. The coast glows behind you.');
+    if (s.idx >= s.targets.length && s.def.id === 'dash') finish(s, plane, true, 'Harbour sprint done. The fleet salutes with every lamp aboard.');
+  }
+  // Near-miss buzz bonuses: skim a landmark close and fast, once each.
+  for (const lm of LANDMARKS) {
+    const d = dist3(plane, lm);
+    if (d < 95 && d > 26 && plane.speed > 55 && !s.buzzed.has(lm.name)) {
+      s.buzzed.add(lm.name); s.score += 200; s.combo++;
+      s.bestCombo = Math.max(s.bestCombo, s.combo);
+      s.banner = lm.name + ' +200'; s.bannerSub = 'Near miss. The keeper is still waving — or shaking a fist.';
+      s.bannerT = 2.4; events.push('buzz');
+    }
   }
   // Crates
   for (const c of s.crates) {

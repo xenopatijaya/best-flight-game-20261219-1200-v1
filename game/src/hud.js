@@ -29,8 +29,11 @@ export function drawHud(ctx, W, H, plane, sortie, objective, time) {
   ctx.restore();
   ctx.fillStyle = '#e85d2a'; ctx.beginPath();
   ctx.moveTo(W / 2 - 9, 14); ctx.lineTo(W / 2 + 9, 14); ctx.lineTo(W / 2, 28); ctx.fill();
-  // Objective banner under compass
+  // Objective banner under compass, on a pill so it never fights the sky.
   if (sortie.bannerT > 0) {
+    ctx.fillStyle = 'rgba(18,10,34,0.55)';
+    ctx.beginPath(); ctx.roundRect(W / 2 - 360, 78, 720, 76, 18); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,200,87,0.35)'; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.textAlign = 'center';
     ctx.font = '900 34px system-ui'; ctx.fillStyle = INK;
     ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 10;
@@ -54,7 +57,7 @@ export function drawHud(ctx, W, H, plane, sortie, objective, time) {
   ctx.fillText('ALTITUDE M', W - 91, H / 2 - 122);
   ctx.fillStyle = INK; ctx.font = '900 56px system-ui';
   ctx.fillText(String(alt), W - 91, H / 2 - 66);
-  tape(ctx, W - 130, H / 2 - 40, 78, 150, alt, 520, AMBER);
+  tape(ctx, W - 130, H / 2 - 40, 78, 150, alt, 300, AMBER);
   ctx.fillStyle = INK; ctx.font = '800 15px system-ui';
   ctx.fillText(`VS ${plane.vy >= 0 ? '+' : ''}${plane.vy.toFixed(1)} M/S`, W - 91, H / 2 + 132);
   // Artificial horizon chip (centre bottom of compass zone)
@@ -115,9 +118,28 @@ export function drawHud(ctx, W, H, plane, sortie, objective, time) {
     ctx.textAlign = 'center'; ctx.fillStyle = '#ff5a4a'; ctx.font = '900 30px system-ui';
     if (Math.sin(time * 9) > -0.2) ctx.fillText('⚠ STALL — NOSE DOWN, ADD POWER', W / 2, H - 168);
   }
-  if (sortie.def.id === 'drop') {
+  // Combo streak + wind chip under the score panel — the score chase, visible.
+  if (sortie.combo >= 2) {
+    panel(ctx, 22, 100, 218, 44);
+    ctx.textAlign = 'left'; ctx.fillStyle = '#ff8a3a'; ctx.font = '900 22px system-ui';
+    ctx.fillText(`COMBO ×${sortie.combo}`, 40, 129);
+    ctx.fillStyle = AMBER; ctx.font = '800 12px system-ui';
+    ctx.fillText('STREAK', 168, 129);
+  }
+  {
+    const windKt = Math.round(sortie.def.wind * 22 + Math.sin(time * 0.9) * sortie.def.wind * 7);
+    panel(ctx, W - 240, 100, 218, 44);
+    ctx.textAlign = 'left'; ctx.fillStyle = TEAL; ctx.font = '900 20px system-ui';
+    ctx.fillText(`WIND ${windKt} KT`, W - 222, 128);
+    ctx.fillStyle = AMBER; ctx.font = '800 12px system-ui';
+    ctx.fillText(sortie.def.wind > 0.8 ? 'GUSTING' : sortie.def.wind > 0.3 ? 'BREEZY' : 'CALM', W - 96, 128);
+  }
+  if (sortie.def.id === 'drop' || sortie.def.id === 'dash') {
+    panel(ctx, W / 2 - 300, H - 196, 600, 42);
     ctx.textAlign = 'center'; ctx.fillStyle = INK; ctx.font = '900 20px system-ui';
-    ctx.fillText(`✚ DELIVERED ${sortie.delivered}/3 · CRATES ${sortie.cratesLeft} · SPACE = DROP`, W / 2, H - 168);
+    ctx.fillText(sortie.def.id === 'drop'
+      ? `✚ DELIVERED ${sortie.delivered}/3 · CRATES ${sortie.cratesLeft} · SPACE = DROP`
+      : `⚓ CHECKPOINT ${Math.min(sortie.idx + 1, 6)}/6 · BUZZ LANDMARKS +200`, W / 2, H - 168);
   }
 }
 function tape(ctx, x, y, w, h, value, max, col) {

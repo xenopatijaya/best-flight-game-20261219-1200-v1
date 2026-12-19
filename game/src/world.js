@@ -43,6 +43,18 @@ export const GATES = [
   { x: 620, y: 260, z: -700 }, { x: 380, y: 200, z: 60 }, { x: 30, y: 88, z: 920 },
 ];
 
+// Harbour Dash: a low sprint home — lighthouse, town roofs, fleet, tower.
+export const DASH = [
+  { x: 420, y: 120, z: -1180 }, { x: 900, y: 105, z: -900 }, { x: 1250, y: 95, z: -560 },
+  { x: 900, y: 80, z: -80 }, { x: 420, y: 70, z: 320 }, { x: 120, y: 62, z: 700 },
+];
+// Buzzable landmarks: skim close (but not into) them for a near-miss bonus.
+export const LANDMARKS = [
+  { x: 420, y: 95, z: -1180, name: 'BUZZED THE LIGHTHOUSE' },
+  { x: 1150, y: 80, z: -780, name: 'ROOF-TOPPED PORT LANTERN' },
+  { x: 235, y: 95, z: 560, name: 'BUZZED THE TOWER' },
+];
+
 // Deterministic scatter: palms, pines, town houses, boats, clouds.
 export function scatterWorld(seed = 7) {
   const rnd = mulberry(seed);

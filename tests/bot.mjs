@@ -21,17 +21,17 @@ function flySortie(si, planeDef, skill = 1) {
   const sortie = newSortie(def);
   if (def.id === 'drop') Object.assign(plane, { x: -620, y: 300, z: -1250, heading: 0 });
   if (def.id === 'landing') Object.assign(plane, { x: 900, y: 320, z: -900, heading: -0.7 });
+  if (def.id === 'dash') Object.assign(plane, { x: 60, y: 150, z: -420, heading: 0.45 });
   let droppedAt = -9, goAround = false;
   for (let t = 0; t < 420 && !sortie.done; t += 1 / 30) {
     let target = objectiveOf(sortie, t);
     if (def.id === 'landing' && sortie.idx >= sortie.targets.length) {
-      // Final approach northbound onto runway 36, bleed to ~170 km/h, flare.
-      if (plane.z < -120 && plane.y > 30) goAround = true;
-      if (goAround && plane.z > 950) goAround = false;
-      if (goAround) target = { x: 0, y: 175, z: 1350 }; // go around, regroup south
-      else if (plane.y > 35) target = { x: 0, y: -46, z: -600 }; // steep final
-      else target = { x: 0, y: 12, z: -600 }; // flare: level off, settle onto the strip
-      plane.throttle = clamp(plane.throttle - 0.006, 0.34, 1);
+      // Final approach northbound onto runway 36: fly the PAPI glidepath
+      // (touchdown z=520, slope 0.055) at ~165 km/h, flare over the numbers.
+      if (plane.z < 300 && plane.y > 34) goAround = true;
+      if (goAround && plane.z > 1150) goAround = false;
+      if (goAround) target = { x: 0, y: 190, z: 1450 }; // go around, regroup south
+      else target = { x: 0, y: 19 + Math.max(0, plane.z - 520) * 0.055, z: 520 };
     }
     if (def.id === 'drop') {
       const ship = shipAt(t);
@@ -50,8 +50,18 @@ function flySortie(si, planeDef, skill = 1) {
     }
     const inp = steer(plane, target);
     if (def.id === 'landing' && sortie.idx >= 2) {
-      inp.throttleDelta = plane.throttle > 0.30 ? -0.8 : 0;
-      if (!goAround) inp.roll = clamp(inp.roll + clamp(-plane.x / 55, -0.75, 0.75), -1, 1);
+      // Speed discipline: hold ~46 m/s on final, pitch tracks the glidepath.
+      const wantThr = clamp(0.42 + (46 - plane.speed) * 0.02, 0.18, 0.85);
+      inp.throttleDelta = clamp((wantThr - plane.throttle) * 3, -0.9, 0.9);
+      inp.boost = false;
+      if (!goAround && sortie.idx >= sortie.targets.length) {
+        const glideY = 20 + Math.max(0, plane.z - 560) * 0.055;
+        // Pitch input is scaled 0.42 by the flight model: -0.13 input ≈ -2.6 m/s sink.
+        inp.pitch = clamp((glideY - plane.y) / 120 - 0.13, -0.5, 0.35);
+        if (plane.y < 46) inp.pitch = clamp(inp.pitch, -0.19, 0.22); // flare: sink under 3.8 m/s
+        if (plane.z < 640 && plane.y < 32) inp.pitch = -0.15; // settle onto the strip
+        inp.roll = clamp(clamp(-plane.x / 70, -0.6, 0.6) + clamp(-Math.sin(plane.heading) * 1.4, -0.5, 0.5), -1, 1);
+      }
     }
     if (skill < 1) { inp.roll *= skill; inp.pitch *= skill; }
     const ev = stepPlane(plane, inp, 1 / 30, t, def.wind);
@@ -65,16 +75,16 @@ function flySortie(si, planeDef, skill = 1) {
   return { won: sortie.won, score: sortie.score, idx: sortie.idx, delivered: sortie.delivered, hull: Math.round(plane.hull), fuel: Math.round(plane.fuel), t: Math.round(sortie.t), landing: sortie.landing };
 }
 let fails = 0;
-for (let si = 0; si < 3; si++) {
+for (let si = 0; si < SORTIES.length; si++) {
   const r = flySortie(si, PLANES[0]);
   console.log(`${SORTIES[si].name}: won=${r.won} score=${r.score} objectives=${SORTIES[si].id === 'drop' ? r.delivered + '/3' : r.idx} hull=${r.hull} fuel=${r.fuel} t=${r.t}s${r.landing ? ' landing=' + r.landing.score + ' ' + r.landing.word : ''}`);
   if (!r.won) fails++;
 }
 // Win-rate across planes and skill levels (balance evidence).
 let wins = 0, runs = 0;
-for (const p of PLANES) for (let si = 0; si < 3; si++) for (const skill of [1, 0.82]) {
+for (const p of PLANES) for (let si = 0; si < SORTIES.length; si++) for (const skill of [1, 0.82]) {
   runs++; if (flySortie(si, p, skill).won) wins++;
 }
-console.log(`bot win-rate: ${wins}/${runs} = ${(100 * wins / runs).toFixed(0)}% across 3 planes × 3 sorties × 2 skills`);
+console.log(`bot win-rate: ${wins}/${runs} = ${(100 * wins / runs).toFixed(0)}% across 3 planes × 4 sorties × 2 skills`);
 if (fails) { console.log('BOT GATE FAILED'); process.exit(1); }
-console.log('BOT GATE PASS — all 3 sorties winnable by autopilot');
+console.log('BOT GATE PASS — all 4 sorties winnable by autopilot');
