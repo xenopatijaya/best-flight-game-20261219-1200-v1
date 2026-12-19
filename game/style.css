@@ -1,0 +1,41 @@
+/* SOLSTICE POST — editorial air-post poster UI over the live 3D canvas */
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#1b1030;font-family:"Avenir Next","Segoe UI",system-ui,sans-serif;color:#fff7e8}
+#sky{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hidden{display:none!important}
+.panel{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-start;padding:22px 48px;background:linear-gradient(90deg,rgba(24,10,38,.88) 0%,rgba(24,10,38,.62) 46%,rgba(24,10,38,0) 78%)}
+.kicker{letter-spacing:.34em;font-size:12px;font-weight:800;color:#ffc857}
+h1{font-size:68px;line-height:.88;font-weight:900;letter-spacing:-.02em;color:#fff3d6;text-shadow:0 6px 0 #b33a2b,0 14px 34px rgba(0,0,0,.45)}
+h2{font-size:56px;font-weight:900;color:#fff3d6;text-shadow:0 4px 0 #b33a2b}
+.tag{max-width:560px;margin-top:10px;font-size:16px;line-height:1.45;color:#ffe9c4}
+.stats{display:flex;gap:10px;margin-top:16px}
+.stats span{background:rgba(255,243,214,.12);border:1px solid rgba(255,200,87,.5);border-radius:999px;padding:6px 14px;font-size:13px;font-weight:700}
+.sorties{display:flex;gap:14px;margin-top:18px;max-width:880px}
+.card{flex:1;text-align:left;cursor:pointer;border:2px solid rgba(255,243,214,.25);border-radius:16px;padding:16px 18px;background:linear-gradient(160deg,rgba(43,20,66,.92),rgba(20,12,40,.92));color:#fff7e8;transition:transform .12s,border-color .12s}
+.card:hover{transform:translateY(-3px)}
+.card.sel{border-color:#ffc857;box-shadow:0 10px 28px rgba(0,0,0,.4),inset 0 0 0 1px #ffc857}
+.card .no{font-size:11px;letter-spacing:.3em;color:#ffc857;font-weight:800}
+.card h3{font-size:24px;margin:4px 0 6px}
+.card p{font-size:13px;line-height:1.35;color:#f3ddba;min-height:44px}
+.card .meta{margin-top:8px;font-size:12px;font-weight:800;color:#8be0d4}
+.planes{display:flex;gap:10px;margin-top:14px;max-width:880px}
+.plane{flex:1;cursor:pointer;border:2px solid rgba(255,243,214,.2);border-radius:12px;padding:9px 14px;background:rgba(20,12,40,.8);color:#fff7e8;text-align:left}
+.plane.sel{border-color:#8be0d4}
+.plane b{font-size:16px}.plane span{display:block;font-size:12px;color:#f3ddba;margin-top:2px}
+.menu-actions{display:flex;gap:12px;margin-top:16px}
+button{font:inherit;font-weight:900;letter-spacing:.08em;border-radius:999px;border:2px solid rgba(255,243,214,.55);background:rgba(20,12,40,.75);color:#fff7e8;padding:14px 28px;cursor:pointer;font-size:16px}
+button:hover{border-color:#ffc857}
+button.primary{background:linear-gradient(180deg,#ffb03a,#e85d2a);border-color:#ffd98a;color:#2b1206;box-shadow:0 10px 26px rgba(232,93,42,.45)}
+.keys{margin-top:16px;font-size:13px;color:#e8d3ae;letter-spacing:.04em}
+#result{align-items:flex-start}
+.medal{font-size:64px;color:#ffc857;text-shadow:0 6px 22px rgba(255,176,58,.6);margin:6px 0}
+.result-grid{display:grid;grid-template-columns:repeat(4,150px);gap:12px;margin:14px 0}
+.result-grid div{background:rgba(255,243,214,.1);border:1px solid rgba(255,200,87,.45);border-radius:14px;padding:12px 16px}
+.result-grid b{display:block;font-size:30px;color:#fff3d6}
+.result-grid span{font-size:11px;letter-spacing:.22em;color:#ffc857;font-weight:800}
+#result-note{font-size:17px;color:#ffe9c4;max-width:560px;line-height:1.45}
+.how-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:860px;margin-top:20px}
+.how-grid div{background:rgba(255,243,214,.08);border:1px solid rgba(255,200,87,.35);border-radius:14px;padding:14px 18px}
+.how-grid b{display:block;color:#ffc857;margin-bottom:4px}
+.how-grid span{font-size:14px;color:#f3ddba;line-height:1.4}
+#paused{position:absolute;top:46%;left:50%;transform:translate(-50%,-50%);font-size:34px;font-weight:900;letter-spacing:.2em;background:rgba(20,12,40,.8);padding:18px 36px;border-radius:16px;border:2px solid #ffc857}

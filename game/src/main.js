@@ -1,0 +1,190 @@
+// SOLSTICE POST — screens, game loop, sortie flow and screenshot staging.
+import { PLANES, SORTIES, clamp } from './config.js';
+import { scatterWorld, shipAt } from './world.js';
+import { newPlane, stepPlane } from './flight.js';
+import { newSortie, stepSortie, dropCrate, objectiveOf, medalFor } from './missions.js';
+import { makeCamera, drawWorld, drawPlane } from './render3d.js';
+import { drawHud } from './hud.js';
+import { makeInput } from './input.js';
+import { initAudio, engineSound, setMuted, sfx } from './audio.js';
+
+const canvas = document.getElementById('sky');
+const ctx = canvas.getContext('2d');
+const W = 1280, H = 720;
+const params = new URLSearchParams(location.search);
+const scatter = scatterWorld(7);
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('solstice-' + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('solstice-' + k, JSON.stringify(v)); } catch { /* private mode */ } },
+};
+let selSortie = store.get('sortie', 0), selPlane = store.get('plane', 0);
+let screen = 'menu', paused = false, soundOn = true;
+let plane = null, sortie = null, camMode = 'chase', time = 0, lastTs = 0, shake = 0;
+let menuPlane = null, menuSortie = null;
+
+const $ = (id) => document.getElementById(id);
+function buildMenu() {
+  $('sortie-cards').innerHTML = SORTIES.map((s, i) => `
+    <button class="card ${i === selSortie ? 'sel' : ''}" data-sortie="${i}">
+      <div class="no">${s.no} ${s.icon}</div><h3>${s.name}</h3><p>${s.brief}</p>
+      <div class="meta">${s.meta}${store.get('best-' + s.id, 0) ? ' · BEST ' + store.get('best-' + s.id, 0) : ''}</div>
+    </button>`).join('');
+  $('plane-cards').innerHTML = PLANES.map((p, i) => `
+    <button class="plane ${i === selPlane ? 'sel' : ''}" data-plane="${i}">
+      <b style="color:${p.paint === '#f2b705' ? '#ffc857' : '#8be0d4'}">✈ ${p.name}</b>
+      <span>${p.role} · top ${p.topKmh} km/h · hull ${p.hull}</span>
+    </button>`).join('');
+  const wins = store.get('wins', 0), flights = store.get('flights', 0);
+  $('menu-stats').innerHTML = `<span>✈ ${flights} sorties flown</span><span>★ ${wins} delivered</span><span>◎ 3 sorties · 3 seaplanes · 11 islands</span>`;
+  document.querySelectorAll('[data-sortie]').forEach((el) => el.onclick = () => { selSortie = +el.dataset.sortie; store.set('sortie', selSortie); sfx.click(); buildMenu(); stageMenuBackdrop(); });
+  document.querySelectorAll('[data-plane]').forEach((el) => el.onclick = () => { selPlane = +el.dataset.plane; store.set('plane', selPlane); sfx.click(); buildMenu(); stageMenuBackdrop(); });
+}
+function stageMenuBackdrop() {
+  // Live golden-hour backdrop behind the menu: plane banking toward ring 1.
+  menuSortie = newSortie(SORTIES[selSortie]);
+  menuPlane = newPlane(PLANES[selPlane], SORTIES[selSortie].fuel);
+  Object.assign(menuPlane, { x: 180, y: 190, z: 240, heading: -0.32, bank: -0.42, pitch: 0.06, speed: 74, throttle: 0.85, boosting: true });
+  menuSortie.banner = ''; menuSortie.bannerT = 0;
+}
+function startSortie() {
+  initAudio();
+  sortie = newSortie(SORTIES[selSortie]);
+  plane = newPlane(PLANES[selPlane], SORTIES[selSortie].fuel);
+  if (SORTIES[selSortie].id === 'drop') Object.assign(plane, { x: -620, y: 300, z: -1250, heading: 0 });
+  if (SORTIES[selSortie].id === 'landing') Object.assign(plane, { x: 900, y: 320, z: -900, heading: -0.7 });
+  screen = 'play'; paused = false; time = 0;
+  $('menu').classList.add('hidden'); $('result').classList.add('hidden'); $('howto').classList.add('hidden');
+  store.set('flights', store.get('flights', 0) + 1);
+}
+function showResult() {
+  screen = 'result';
+  const best = Math.max(store.get('best-' + sortie.def.id, 0), sortie.score);
+  store.set('best-' + sortie.def.id, best);
+  if (sortie.won) store.set('wins', store.get('wins', 0) + 1);
+  $('result-kicker').textContent = sortie.def.no + ' · ' + sortie.def.name.toUpperCase();
+  $('result-title').textContent = sortie.won ? 'Delivered before dark' : 'Sortie lost to the dusk';
+  $('result-medal').textContent = medalFor(sortie);
+  const rows = [
+    [sortie.score, 'SCORE'], [best, 'BEST'], [Math.floor(sortie.t / 60) + ':' + String(Math.floor(sortie.t % 60)).padStart(2, '0'), 'TIME'],
+    [sortie.def.id === 'drop' ? sortie.delivered + '/3' : sortie.idx + '/' + sortie.targets.length, 'OBJECTIVES'],
+    [Math.max(0, Math.round(plane.fuel)) + ' L', 'FUEL LEFT'], [Math.max(0, Math.round(plane.hull)), 'HULL'],
+    [sortie.clean, 'CLEAN CENTRES'], ['×' + sortie.bestCombo, 'BEST COMBO'],
+  ];
+  $('result-grid').innerHTML = rows.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
+  $('result-note').textContent = sortie.note;
+  $('result').classList.remove('hidden');
+}
+const input = makeInput(canvas, {
+  onKey(code) {
+    if (screen === 'play') {
+      if (code === 'Space' && sortie.def.id === 'drop') { if (dropCrate(sortie, plane)) sfx.drop(); }
+      if (code === 'KeyC') camMode = camMode === 'chase' ? 'cockpit' : camMode === 'cockpit' ? 'tower' : 'chase';
+      if (code === 'KeyP') { paused = !paused; $('paused').classList.toggle('hidden', !paused); }
+      if (code === 'Escape') toMenu();
+    } else if (code === 'Enter') startSortie();
+  },
+});
+function toMenu() {
+  screen = 'menu'; engineSound(0, false, false);
+  $('result').classList.add('hidden'); $('menu').classList.remove('hidden');
+  buildMenu(); stageMenuBackdrop();
+}
+$('btn-fly').onclick = startSortie;
+$('btn-how').onclick = () => { initAudio(); $('howto').classList.remove('hidden'); };
+$('btn-how-close').onclick = () => $('howto').classList.add('hidden');
+$('btn-sound').onclick = () => { soundOn = !soundOn; setMuted(!soundOn); $('btn-sound').textContent = soundOn ? 'SOUND ON' : 'SOUND OFF'; };
+$('btn-again').onclick = startSortie;
+$('btn-next').onclick = () => { selSortie = (selSortie + 1) % SORTIES.length; startSortie(); };
+$('btn-menu').onclick = toMenu;
+
+function frame(ts) {
+  requestAnimationFrame(frame);
+  const dt = clamp((ts - lastTs) / 1000 || 0.016, 0, 0.05);
+  lastTs = ts;
+  if (screen === 'menu') {
+    time += dt;
+    menuPlane.heading += dt * 0.045;
+    menuPlane.x += Math.sin(menuPlane.heading) * 26 * dt;
+    menuPlane.z += -Math.cos(menuPlane.heading) * 26 * dt;
+    menuPlane.y = 190 + Math.sin(time * 0.5) * 14;
+    const cam = makeCamera(menuPlane, 'chase', 0, time);
+    drawWorld(ctx, W, H, cam, menuPlane, menuSortie, scatter, time, selSortie === 1);
+    drawPlane(ctx, W, H, cam, menuPlane, time);
+    return;
+  }
+  if (!plane || !sortie) return;
+  if (screen === 'play' && !paused && !sortie.done) {
+    time += dt;
+    const inp = input.read();
+    const ev = stepPlane(plane, inp, dt, time, sortie.def.wind);
+    if (ev.event === 'hard-impact' || ev.event === 'crashed') { shake = 14; sfx.crash(); }
+    if (ev.event === 'touchdown') sfx.thump();
+    for (const e of stepSortie(sortie, plane, dt, time, ev)) {
+      if (e === 'ring') sfx.ring(false); if (e === 'ring-clean') sfx.ring(true);
+      if (e === 'drop-hit') sfx.hit(); if (e === 'drop-miss') sfx.miss();
+    }
+    engineSound(plane.throttle, plane.boosting, true);
+    if (sortie.done) setTimeout(showResult, 900);
+  }
+  shake = Math.max(0, shake - dt * 30);
+  ctx.save();
+  if (shake > 0) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+  const cam = makeCamera(plane, camMode, screen === 'play' ? input.read().lookYaw : 0, time);
+  drawWorld(ctx, W, H, cam, plane, sortie, scatter, time, sortie.def.id === 'drop');
+  if (camMode !== 'cockpit') drawPlane(ctx, W, H, cam, plane, time);
+  else drawCockpitFrame();
+  ctx.restore();
+  drawHud(ctx, W, H, plane, sortie, objectiveOf(sortie, time), time);
+}
+function drawCockpitFrame() {
+  ctx.fillStyle = 'rgba(24,16,28,0.92)';
+  ctx.beginPath(); ctx.moveTo(0, H); ctx.lineTo(0, H - 150); ctx.quadraticCurveTo(W / 2, H - 230, W, H - 150); ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#ffc857'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(0, H - 150); ctx.quadraticCurveTo(W / 2, H - 230, W, H - 150); ctx.stroke();
+  for (let i = 0; i < 5; i++) {
+    const x = W / 2 - 260 + i * 130, y = H - 92;
+    ctx.fillStyle = '#12283f'; ctx.strokeStyle = '#8be0d4'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, 42, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#ffc857'; ctx.beginPath(); ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(time * (0.7 + i * 0.23) + i) * 32, y + Math.sin(time * (0.7 + i * 0.23) + i) * 32); ctx.stroke();
+  }
+}
+
+// Deterministic screenshot staging (?shot=cover|menu|drop|landing)
+function stageShot(name) {
+  buildMenu(); stageMenuBackdrop();
+  if (name === 'menu') { screen = 'menu'; time = 4.2; return; }
+  $('menu').classList.add('hidden');
+  screen = 'play'; paused = true;
+  if (name === 'cover') {
+    selSortie = 0; sortie = newSortie(SORTIES[0]); plane = newPlane(PLANES[0], 132);
+    Object.assign(plane, { x: 60, y: 168, z: 90, heading: -0.14, bank: -0.38, pitch: 0.05, speed: 88, throttle: 0.92, boosting: true, boost: 64 });
+    sortie.score = 1450; sortie.idx = 0; sortie.banner = 'RING 1/8 — THREAD THE LANTERN'; sortie.bannerSub = 'Clean centre refills boost · 317 km/h and climbing'; sortie.bannerT = 9;
+    time = 6.4;
+  } else if (name === 'drop') {
+    selSortie = 1; sortie = newSortie(SORTIES[1]); plane = newPlane(PLANES[0], 121);
+    const ship = shipAt(12);
+    Object.assign(plane, { x: ship.x + 45, y: 205, z: ship.z + 350, heading: -0.2, bank: 0.34, pitch: -0.04, speed: 79, throttle: 0.8, boost: 48 });
+    sortie.delivered = 1; sortie.cratesLeft = 3; sortie.score = 900;
+    sortie.crates.push({ x: ship.x + 18, y: 118, z: ship.z + 125, vx: 0, vz: 0, vy: 0, spin: 1, landed: false, hit: false });
+    sortie.banner = 'MEDKIT AWAY — AIM UPWIND'; sortie.bannerSub = 'Gusts shove the crate · delivered 1/3'; sortie.bannerT = 9;
+    time = 12;
+  } else if (name === 'landing') {
+    selSortie = 2; sortie = newSortie(SORTIES[2]); plane = newPlane(PLANES[0], 74);
+    Object.assign(plane, { x: 14, y: 66, z: 835, heading: 0.03, bank: 0.07, pitch: -0.03, speed: 47, throttle: 0.42, boost: 80 });
+    sortie.idx = 3; sortie.score = 2100;
+    sortie.banner = 'FINAL — RUNWAY 36 AHEAD'; sortie.bannerSub = '169 km/h · sink gentle · centre the strip'; sortie.bannerT = 9;
+    time = 9.1;
+  }
+  // Render one frozen frame immediately for capture.
+  const cam = makeCamera(plane, 'chase', 0, time);
+  drawWorld(ctx, W, H, cam, plane, sortie, scatter, time, sortie.def.id === 'drop');
+  drawPlane(ctx, W, H, cam, plane, time);
+  drawHud(ctx, W, H, plane, sortie, objectiveOf(sortie, time), time);
+  window.__shotReady = true;
+}
+window.__game = { get screen() { return screen; }, startSortie, toMenu,
+  state: () => ({ screen, score: sortie?.score, idx: sortie?.idx, done: sortie?.done, won: sortie?.won, speed: plane?.speed, y: plane?.y }) };
+const shot = params.get('shot');
+if (shot) stageShot(shot); else { buildMenu(); stageMenuBackdrop(); }
+requestAnimationFrame(frame);

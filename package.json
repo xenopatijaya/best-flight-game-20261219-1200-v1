@@ -1,0 +1,1 @@
+{"license":"MIT","name":"best-flight-game-20261219-1200-v1","private":true,"scripts":{"build":"node main.ts","start":"node serve.ts","test":"node tests/bot.mjs && node tests/playtest.mjs"},"type":"module","version":"1.0.0"}

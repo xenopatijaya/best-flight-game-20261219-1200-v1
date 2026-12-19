@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SOLSTICE POST — Golden-Hour Courier</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="sky" width="1280" height="720" aria-label="Solstice Post flight game canvas"></canvas>
+
+<section id="menu" class="panel">
+  <div class="brand">
+    <div class="kicker">LANTERN COAST AIR POST · EST. 1962</div>
+    <h1>SOLSTICE<br>POST</h1>
+    <p class="tag">Golden-hour courier seaplane. Thread the rings, drop the medkit
+    through the storm, and grease the landing before the light runs out.</p>
+    <div class="stats" id="menu-stats"></div>
+  </div>
+  <div class="sorties" id="sortie-cards"></div>
+  <div class="planes" id="plane-cards"></div>
+  <div class="menu-actions">
+    <button id="btn-fly" class="primary">TAKE OFF ▸</button>
+    <button id="btn-how">HOW TO FLY</button>
+    <button id="btn-sound">SOUND ON</button>
+  </div>
+  <p class="keys">← → bank &nbsp;·&nbsp; ↑ ↓ pitch &nbsp;·&nbsp; W/S throttle &nbsp;·&nbsp; SHIFT boost &nbsp;·&nbsp; SPACE drop crate &nbsp;·&nbsp; C camera &nbsp;·&nbsp; P pause</p>
+</section>
+
+<section id="result" class="panel hidden">
+  <div class="kicker" id="result-kicker">SORTIE COMPLETE</div>
+  <h2 id="result-title">Delivered</h2>
+  <div class="medal" id="result-medal">★</div>
+  <div class="result-grid" id="result-grid"></div>
+  <p id="result-note"></p>
+  <div class="menu-actions">
+    <button id="btn-again" class="primary">FLY AGAIN ▸</button>
+    <button id="btn-next">NEXT SORTIE</button>
+    <button id="btn-menu">AIRFIELD</button>
+  </div>
+</section>
+
+<section id="howto" class="panel hidden">
+  <div class="kicker">PILOT'S HANDBOOK</div>
+  <h2>How to fly</h2>
+  <div class="how-grid">
+    <div><b>Bank &amp; turn</b><span>← → or A/D. A steep bank turns hard but bleeds speed.</span></div>
+    <div><b>Pitch</b><span>↑ climbs, ↓ dives. Climbing at low speed stalls — nose drops, horn sounds.</span></div>
+    <div><b>Throttle</b><span>W/S. Full throttle burns fuel fast; cruise at 65% to stretch a sortie.</span></div>
+    <div><b>Boost</b><span>Hold SHIFT. The lantern-burner drinks boost, refills through rings.</span></div>
+    <div><b>Drop</b><span>SPACE releases the crate. It keeps your speed — drop early, aim upwind.</span></div>
+    <div><b>Landing</b><span>Touch the runway slow, level and gentle: under 190 km/h, sink under 3 m/s.</span></div>
+    <div><b>Camera</b><span>C cycles chase / cockpit / tower. Mouse drag looks around.</span></div>
+    <div><b>Damage</b><span>Water, rock and hard arrivals cost hull. At zero hull the sortie ends.</span></div>
+  </div>
+  <div class="menu-actions"><button id="btn-how-close" class="primary">BACK TO THE APRON</button></div>
+</section>
+
+<div id="paused" class="hidden">PAUSED — P to resume</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
