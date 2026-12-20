@@ -1,21 +1,68 @@
 // Sortie objectives: ring threading, crate drops, graded landing, scoring.
 import { TUNING, clamp } from './config.js';
-import { RINGS, GATES, DASH, LANDMARKS, shipAt, terrainHeight, dist3 } from './world.js';
+import { RINGS, GATES, DASH, PHOTOS, LANDMARKS, shipAt, terrainHeight, dist3 } from './world.js';
 import { gradeLanding, forwardVec } from './flight.js';
 
+// Mara, harbour master of Port Lantern, talks you through every sortie.
+export const RADIO_START = {
+  rings: '“Lanterns are lit, love.\nThread them clean for me.”',
+  drop: '“Fever ship is signalling.\nThree crates, mind the gusts.”',
+  landing: '“Wind is kind tonight.\nGrease her onto three-six.”',
+  dash: '“Harbour sprint! Buzz my\nlighthouse and I will wave.”',
+  photo: '“Aurora is out, postcard\nweather. Frame my coast.”',
+};
 export function newSortie(sortieDef) {
-  const targets = sortieDef.id === 'rings' ? RINGS : sortieDef.id === 'landing' ? GATES : sortieDef.id === 'dash' ? DASH : [];
+  const targets = sortieDef.id === 'rings' ? RINGS : sortieDef.id === 'landing' ? GATES
+    : sortieDef.id === 'dash' ? DASH : sortieDef.id === 'photo' ? PHOTOS : [];
   return {
     def: sortieDef, t: 0, score: 0, idx: 0, targets,
     cratesLeft: sortieDef.id === 'drop' ? 5 : 0, delivered: 0, crates: [],
     banner: sortieDef.name.toUpperCase(), bannerSub: sortieDef.brief, bannerT: 5,
+    radio: RADIO_START[sortieDef.id] || '', flashT: 0, photos: [],
     done: false, won: false, note: '', landing: null, bestCombo: 0, combo: 0, clean: 0, buzzed: new Set(),
   };
 }
 export function objectiveOf(s, time) {
   if (s.def.id === 'drop') { const ship = shipAt(time); return { x: ship.x, y: 26, z: ship.z, label: 'FEVER SHIP' }; }
   const t = s.targets[s.idx];
-  return t ? { ...t, label: s.def.id === 'rings' ? `RING ${s.idx + 1}/8` : s.def.id === 'dash' ? `CHECKPOINT ${s.idx + 1}/6` : `GATE ${s.idx + 1}/3` } : { x: 0, y: 19, z: 350, label: 'RUNWAY 36' };
+  return t ? { ...t, label: s.def.id === 'rings' ? `RING ${s.idx + 1}/8` : s.def.id === 'dash' ? `CHECKPOINT ${s.idx + 1}/6`
+    : s.def.id === 'photo' ? `PHOTO ${s.idx + 1}/5 · ${t.name}` : `GATE ${s.idx + 1}/3` } : { x: 0, y: 19, z: 350, label: 'RUNWAY 36' };
+}
+// Framing quality 0..1: close to the ideal camera point AND nose on subject.
+export function framingOf(s, plane) {
+  const t = s.targets[s.idx];
+  if (!t || s.def.id !== 'photo') return 0;
+  const d = dist3(plane, t);
+  const bearing = Math.atan2(t.sx - plane.x, -(t.sz - plane.z));
+  let rel = bearing - plane.heading;
+  while (rel > Math.PI) rel -= Math.PI * 2;
+  while (rel < -Math.PI) rel += Math.PI * 2;
+  return clamp((1 - d / 460) * 0.72 + Math.max(0, 1 - Math.abs(rel) / 1.1) * 0.28, 0, 1);
+}
+export function snapPhoto(s, plane) {
+  if (s.def.id !== 'photo' || s.done) return null;
+  const t = s.targets[s.idx];
+  if (!t) return null;
+  const q = framingOf(s, plane);
+  s.flashT = 0.45;
+  if (q < 0.34) {
+    s.banner = 'TOO FAR — FRAME IT CLOSER';
+    s.bannerSub = `Get inside the viewfinder ring, nose on ${t.name.toLowerCase()}.`;
+    s.bannerT = 2.2; s.radio = '“Blurry, love. Closer,\nand point her at it.”';
+    return 'photo-miss';
+  }
+  const pts = Math.round(420 + q * 780);
+  const word = q > 0.82 ? 'POSTCARD PERFECT' : q > 0.62 ? 'SHARP' : 'IN FRAME';
+  s.score += pts; s.combo++; s.bestCombo = Math.max(s.bestCombo, s.combo);
+  if (q > 0.82) s.clean++;
+  s.photos.push({ name: t.name, q: Math.round(q * 100), pts });
+  s.banner = `${word} — ${t.name} +${pts}`;
+  s.bannerSub = `Framing ${Math.round(q * 100)}% · ${s.idx + 1}/5 postcards for Mara.`;
+  s.bannerT = 2.8;
+  s.radio = q > 0.82 ? '“Oh, that one goes on\nthe harbour wall!”' : '“Got it. Next landmark,\nkeep her steady.”';
+  s.idx++;
+  if (s.idx >= s.targets.length) finish(s, plane, true, 'Five postcards under the aurora. Mara pins them over the harbour office desk.');
+  return 'photo-hit';
 }
 
 export function dropCrate(s, plane) {
@@ -30,9 +77,9 @@ export function dropCrate(s, plane) {
 export function stepSortie(s, plane, dt, time, flightEvent) {
   const events = [];
   if (s.done) return events;
-  s.t += dt; s.bannerT = Math.max(0, s.bannerT - dt);
-  // Rings / gates
-  const target = s.targets[s.idx];
+  s.t += dt; s.bannerT = Math.max(0, s.bannerT - dt); s.flashT = Math.max(0, s.flashT - dt);
+  // Rings / gates / checkpoints (photo targets are framed, not threaded)
+  const target = s.def.id === 'photo' ? null : s.targets[s.idx];
   if (target && dist3(plane, target) < TUNING.ringRadius) {
     const off = dist3(plane, target);
     const clean = off < 13;

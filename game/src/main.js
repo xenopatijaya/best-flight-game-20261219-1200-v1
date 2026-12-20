@@ -2,7 +2,7 @@
 import { PLANES, SORTIES, clamp } from './config.js';
 import { scatterWorld, shipAt } from './world.js';
 import { newPlane, stepPlane } from './flight.js';
-import { newSortie, stepSortie, dropCrate, objectiveOf, medalFor } from './missions.js';
+import { newSortie, stepSortie, dropCrate, snapPhoto, objectiveOf, medalFor } from './missions.js';
 import { makeCamera, drawWorld, drawPlane } from './render3d.js';
 import { drawHud } from './hud.js';
 import { makeInput } from './input.js';
@@ -37,7 +37,7 @@ function buildMenu() {
       <span class="barlabels">SPEED&nbsp;&nbsp;AGILITY&nbsp;&nbsp;HULL</span>
     </button>`).join('');
   const wins = store.get('wins', 0), flights = store.get('flights', 0);
-  $('menu-stats').innerHTML = `<span>✈ ${flights} sorties flown</span><span>★ ${wins} delivered</span><span>◎ 4 sorties · 3 seaplanes · 11 islands · medals ★★★</span>`;
+  $('menu-stats').innerHTML = `<span>✈ ${flights} sorties flown</span><span>★ ${wins} delivered</span><span>◎ 5 sorties · 4 seaplanes · 11 islands · Mara on radio · medals ★★★</span>`;
   document.querySelectorAll('[data-sortie]').forEach((el) => el.onclick = () => { selSortie = +el.dataset.sortie; store.set('sortie', selSortie); sfx.click(); buildMenu(); stageMenuBackdrop(); });
   document.querySelectorAll('[data-plane]').forEach((el) => el.onclick = () => { selPlane = +el.dataset.plane; store.set('plane', selPlane); sfx.click(); buildMenu(); stageMenuBackdrop(); });
 }
@@ -55,6 +55,7 @@ function startSortie() {
   if (SORTIES[selSortie].id === 'drop') Object.assign(plane, { x: -620, y: 300, z: -1250, heading: 0 });
   if (SORTIES[selSortie].id === 'landing') Object.assign(plane, { x: 900, y: 320, z: -900, heading: -0.7 });
   if (SORTIES[selSortie].id === 'dash') Object.assign(plane, { x: 60, y: 150, z: -420, heading: 0.45 });
+  if (SORTIES[selSortie].id === 'photo') Object.assign(plane, { x: -160, y: 215, z: 1250, heading: 0.34 });
   screen = 'play'; paused = false; time = 0;
   $('menu').classList.add('hidden'); $('result').classList.add('hidden'); $('howto').classList.add('hidden');
   store.set('flights', store.get('flights', 0) + 1);
@@ -81,6 +82,7 @@ const input = makeInput(canvas, {
   onKey(code) {
     if (screen === 'play') {
       if (code === 'Space' && sortie.def.id === 'drop') { if (dropCrate(sortie, plane)) sfx.drop(); }
+      if (code === 'Space' && sortie.def.id === 'photo') { const r = snapPhoto(sortie, plane); if (r) { sfx.shutter(); if (r === 'photo-hit') setTimeout(() => sfx.radio(), 240); } }
       if (code === 'KeyC') camMode = camMode === 'chase' ? 'cockpit' : camMode === 'cockpit' ? 'tower' : 'chase';
       if (code === 'KeyP') { paused = !paused; $('paused').classList.toggle('hidden', !paused); }
       if (code === 'Escape') toMenu();
@@ -111,7 +113,7 @@ function frame(ts) {
     menuPlane.z += -Math.cos(menuPlane.heading) * 26 * dt;
     menuPlane.y = 190 + Math.sin(time * 0.5) * 14;
     const cam = makeCamera(menuPlane, 'chase', 0, time);
-    drawWorld(ctx, W, H, cam, menuPlane, menuSortie, scatter, time, selSortie === 1);
+    drawWorld(ctx, W, H, cam, menuPlane, menuSortie, scatter, time, SORTIES[selSortie].id);
     drawPlane(ctx, W, H, cam, menuPlane, time);
     return;
   }
@@ -134,7 +136,7 @@ function frame(ts) {
   ctx.save();
   if (shake > 0) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
   const cam = makeCamera(plane, camMode, screen === 'play' ? input.read().lookYaw : 0, time);
-  drawWorld(ctx, W, H, cam, plane, sortie, scatter, time, sortie.def.id === 'drop');
+  drawWorld(ctx, W, H, cam, plane, sortie, scatter, time, sortie.def.id);
   if (camMode !== 'cockpit') drawPlane(ctx, W, H, cam, plane, time);
   else drawCockpitFrame();
   ctx.restore();
@@ -161,9 +163,14 @@ function stageShot(name) {
   $('menu').classList.add('hidden');
   screen = 'play'; paused = true;
   if (name === 'cover') {
-    selSortie = 0; sortie = newSortie(SORTIES[0]); plane = newPlane(PLANES[0], 132);
-    Object.assign(plane, { x: 60, y: 168, z: 90, heading: -0.14, bank: -0.3, pitch: 0.06, speed: 88, throttle: 0.92, boosting: true, boost: 64, vy: 4.6 });
-    sortie.score = 1450; sortie.idx = 0; sortie.combo = 3; sortie.banner = 'RING 1/8 — THREAD THE LANTERN'; sortie.bannerSub = 'Clean centre refills boost · 317 km/h and climbing'; sortie.bannerT = 9;
+    // Aurora Photo Run cover: Nighthawk framing the lit home tower at night.
+    selSortie = 4; sortie = newSortie(SORTIES[4]); plane = newPlane(PLANES[3], 148);
+    Object.assign(plane, { x: 238, y: 224, z: -698, heading: 0.39, bank: -0.34, pitch: 0.04, speed: 79, throttle: 0.84, boosting: false, boost: 72, vy: 2.8, prop: 1.1 });
+    sortie.score = 1120; sortie.idx = 1; sortie.combo = 1;
+    sortie.radio = '“Oh, that tower shot goes\non the harbour wall!”';
+    sortie.banner = 'AURORA PHOTO — THE LIGHTHOUSE';
+    sortie.bannerSub = 'Searchlight on · viewfinder green · SPACE fires the shutter';
+    sortie.bannerT = 9;
     time = 6.4;
   } else if (name === 'drop') {
     selSortie = 1; sortie = newSortie(SORTIES[1]); plane = newPlane(PLANES[0], 121);
@@ -182,7 +189,7 @@ function stageShot(name) {
   }
   // Render one frozen frame immediately for capture.
   const cam = makeCamera(plane, 'chase', 0, time);
-  drawWorld(ctx, W, H, cam, plane, sortie, scatter, time, sortie.def.id === 'drop');
+  drawWorld(ctx, W, H, cam, plane, sortie, scatter, time, sortie.def.id);
   drawPlane(ctx, W, H, cam, plane, time);
   drawHud(ctx, W, H, plane, sortie, objectiveOf(sortie, time), time);
   window.__shotReady = true;

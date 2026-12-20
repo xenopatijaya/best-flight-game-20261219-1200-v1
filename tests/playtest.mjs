@@ -62,8 +62,8 @@ try {
 
   await navigate(base);
   check('menu title SOLSTICE POST', await evaluate(`document.querySelector('h1').textContent.includes('SOLSTICE')`));
-  check('4 sortie cards', await evaluate(`document.querySelectorAll('.card').length`) === 4);
-  check('3 plane cards', await evaluate(`document.querySelectorAll('.plane').length`) === 3);
+  check('5 sortie cards', await evaluate(`document.querySelectorAll('.card').length`) === 5);
+  check('4 plane cards', await evaluate(`document.querySelectorAll('.plane').length`) === 4);
   await evaluate(`document.getElementById('btn-how').click()`);
   check('howto opens', await evaluate(`!document.getElementById('howto').classList.contains('hidden')`));
   await evaluate(`document.getElementById('btn-how-close').click()`);
@@ -79,6 +79,13 @@ try {
   await evaluate(`document.querySelectorAll('.card')[0].click(); document.getElementById('btn-fly').click()`);
   await sleep(1400);
   check('ring sortie flying', await evaluate(`window.__game.state().screen`) === 'play');
+  await evaluate(`window.__game.toMenu()`);
+  await evaluate(`document.querySelectorAll('.card')[4].click(); document.getElementById('btn-fly').click()`);
+  await sleep(1500);
+  check('aurora photo sortie flying', await evaluate(`window.__game.state().screen`) === 'play');
+  await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown',{code:'Space'}))`);
+  await sleep(400);
+  check('shutter fired, still flying', await evaluate(`window.__game.state().screen`) === 'play');
   await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyP'}))`);
   check('pause overlay', await evaluate(`!document.getElementById('paused').classList.contains('hidden')`));
 
