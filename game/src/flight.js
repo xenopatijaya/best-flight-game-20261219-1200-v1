@@ -8,7 +8,7 @@ export function newPlane(planeDef, fuel) {
     x: 0, y: 150, z: 900, heading: 0, pitch: 0.02, bank: 0,
     speed: 52, throttle: 0.72, fuel, hull: planeDef.hull, boost: 70,
     vy: 0, stalled: false, boosting: false, grounded: false, crashed: false,
-    def: planeDef, prop: 0, gForce: 1,
+    def: planeDef, prop: 0, gForce: 1, heat: 18, overheated: false, flaps: false,
   };
 }
 export const forwardVec = (p) => ({ x: Math.sin(p.heading), z: -Math.cos(p.heading) });
@@ -19,13 +19,19 @@ export function stepPlane(p, input, dt, time, windStrength) {
   if (p.crashed) return { event: null };
   const gust = gustAt(time, windStrength);
   p.throttle = clamp(p.throttle + (input.throttleDelta || 0) * dt, 0, 1);
-  p.boosting = !!input.boost && p.boost > 1 && p.fuel > 0;
+  // Engine heat: boost and firewall throttle cook her; cruise air cools her.
+  // Overheat caps power and kills boost until she drops back under 55.
+  p.heat = clamp(p.heat + dt * (p.boosting ? 11 : p.throttle > 0.93 ? 5 : -10), 0, 100);
+  if (p.heat >= 100) p.overheated = true;
+  if (p.overheated && p.heat < 55) p.overheated = false;
+  p.boosting = !!input.boost && p.boost > 1 && p.fuel > 0 && !p.overheated;
   if (p.boosting) p.boost = Math.max(0, p.boost - TUNING.boostDrain * dt);
-  const topMs = p.def.topKmh / 3.6;
-  const power = p.fuel > 0 ? p.throttle : 0;
+  const topMs = (p.def.topKmh / 3.6) * (p.flaps ? 0.82 : 1);
+  const power = p.fuel > 0 ? Math.min(p.throttle, p.overheated ? 0.55 : 1) : 0;
   const target = 14 + power * (topMs - 14) + (p.boosting ? 26 : 0) - Math.sin(p.pitch) * 34;
   p.speed = lerp(p.speed, clamp(target, 9, topMs + 30), 1 - Math.exp(-dt * 0.55));
-  p.stalled = kmh(p.speed) < TUNING.stallKmh && !p.grounded;
+  // Flaps (F): stall speed drops 26 km/h and she floats — at a drag price.
+  p.stalled = kmh(p.speed) < TUNING.stallKmh - (p.flaps ? 26 : 0) && !p.grounded;
   const authority = clamp(kmh(p.speed) / 220, 0.35, 1.15) * p.def.agility;
   const targetBank = clamp((input.roll || 0), -1, 1) * 1.05;
   p.bank = lerp(p.bank, targetBank, 1 - Math.exp(-dt * 3.2));
@@ -36,7 +42,7 @@ export function stepPlane(p, input, dt, time, windStrength) {
   p.gForce = 1 / Math.max(0.42, Math.cos(p.bank));
   const f = forwardVec(p);
   const sink = p.stalled ? 9.5 : 0;
-  p.vy = Math.sin(p.pitch) * p.speed * authority - sink + gust.lift;
+  p.vy = Math.sin(p.pitch) * p.speed * authority - sink + gust.lift + (p.flaps && !p.stalled ? 2.2 : 0);
   p.x += (f.x * p.speed * Math.cos(p.pitch) + gust.x * 0.55) * dt;
   p.z += (f.z * p.speed * Math.cos(p.pitch) + gust.z * 0.55) * dt;
   p.y += p.vy * dt;

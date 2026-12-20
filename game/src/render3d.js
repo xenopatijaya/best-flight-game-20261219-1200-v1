@@ -1,7 +1,7 @@
 // Chase-camera 3D renderer on plain canvas: golden-hour archipelago,
 // a big built seaplane in frame, glowing rings, storm ship and home runway.
 import { clamp, lerp } from './config.js';
-import { ISLANDS, RUNWAY, terrainHeight, shipAt } from './world.js';
+import { ISLANDS, RUNWAY, THERMALS, terrainHeight, shipAt } from './world.js';
 import { forwardVec } from './flight.js';
 
 export function makeCamera(plane, mode, lookYaw = 0, time = 0) {
@@ -370,6 +370,111 @@ export function drawWorld(ctx, W, H, cam, plane, sortie, scatter, time, mode) {
     ctx.fillStyle = c.hit ? '#2e8e5b' : '#f4e3c2'; ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
     ctx.fillStyle = '#b33a2b'; ctx.fillRect(p.x - s / 6, p.y - s / 2, s / 3, s); ctx.fillRect(p.x - s / 2, p.y - s / 6, s, s / 3);
   }
+  // Pinewood Fire: flame cones, smoke columns, glow — and steam once doused.
+  if (sortie.def.id === 'fire') {
+    for (const f of sortie.fires) {
+      const gy = terrainHeight(f.x, f.z);
+      const base = P(f.x, gy, f.z);
+      if (!base) continue;
+      const s = clamp(base.s, 0.2, 3.2);
+      if (!f.out) {
+        const glow = ctx.createRadialGradient(base.x, base.y, 4, base.x, base.y, 190 * s);
+        glow.addColorStop(0, 'rgba(255,140,40,0.55)'); glow.addColorStop(1, 'rgba(255,90,20,0)');
+        ctx.fillStyle = glow; ctx.fillRect(base.x - 200 * s, base.y - 200 * s, 400 * s, 400 * s);
+        for (let i = 0; i < 16; i++) {
+          const a = i * 2.4, rr = (18 + (i % 5) * 17) * s;
+          const fx = base.x + Math.cos(a) * rr, fy = base.y + Math.sin(a) * rr * 0.3;
+          const fh = (52 + ((i * 37) % 46) + Math.sin(time * 11 + i * 2.1) * 13) * s;
+          ctx.fillStyle = i % 3 === 0 ? 'rgba(255,220,120,0.95)' : i % 3 === 1 ? 'rgba(255,140,40,0.92)' : 'rgba(214,60,26,0.9)';
+          ctx.beginPath();
+          ctx.moveTo(fx - 13 * s, fy);
+          ctx.quadraticCurveTo(fx + Math.sin(time * 7 + i) * 8 * s, fy - fh * 0.6, fx + Math.sin(time * 9 + i * 1.3) * 11 * s, fy - fh);
+          ctx.quadraticCurveTo(fx + 8 * s, fy - fh * 0.45, fx + 13 * s, fy);
+          ctx.closePath(); ctx.fill();
+        }
+        for (let i = 0; i < 9; i++) {
+          const rise = ((time * 26 + i * 34) % 300);
+          ctx.fillStyle = `rgba(46,38,48,${0.5 - rise / 750})`;
+          ctx.beginPath();
+          ctx.ellipse(base.x + Math.sin(i * 2.7 + time * 0.7) * 22 * s + rise * 0.32 * s, base.y - (86 + rise) * s, (26 + rise * 0.24) * s, (17 + rise * 0.13) * s, 0, 0, 7);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#ffb03a'; ctx.font = '900 20px system-ui'; ctx.textAlign = 'center';
+        ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 8;
+        ctx.fillText('🔥 ' + f.name, base.x, base.y - 142 * s);
+        ctx.shadowBlur = 0;
+      } else {
+        for (let i = 0; i < 6; i++) {
+          const rise = ((time * 18 + i * 30) % 150);
+          ctx.fillStyle = `rgba(230,240,248,${0.4 - rise / 460})`;
+          ctx.beginPath(); ctx.ellipse(base.x + rise * 0.2 * s, base.y - (30 + rise) * s, (24 + rise * 0.2) * s, 13 * s, 0, 0, 7); ctx.fill();
+        }
+        ctx.fillStyle = '#8be0d4'; ctx.font = '900 18px system-ui'; ctx.textAlign = 'center';
+        ctx.fillText('✓ ' + f.name + ' OUT', base.x, base.y - 92 * s);
+      }
+    }
+    // Scoop spray streaming off the hull while the tank fills.
+    if (sortie.scooping) {
+      const p = P(plane.x, plane.y - 4, plane.z);
+      if (p) {
+        ctx.strokeStyle = 'rgba(190,235,255,0.9)'; ctx.lineCap = 'round';
+        for (let i = 0; i < 14; i++) {
+          ctx.lineWidth = 2 + (i % 3);
+          const ox = (i - 7) * 7;
+          ctx.beginPath(); ctx.moveTo(p.x + ox, p.y);
+          ctx.quadraticCurveTo(p.x + ox * 2.4, p.y + 26 + (i % 4) * 9, p.x + ox * 3.6, p.y + 58 + (i % 5) * 12);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#bfeaff'; ctx.font = '900 19px system-ui'; ctx.textAlign = 'center';
+        ctx.fillText('SCOOPING ' + Math.round(sortie.tank) + '%', p.x, p.y - 58);
+      }
+    }
+    // The falling water curtain.
+    for (const d of sortie.drops) {
+      if (d.landed) continue;
+      const p = P(d.x, d.y, d.z); if (!p) continue;
+      const w = clamp(p.s * 78, 26, 215);
+      const grad = ctx.createLinearGradient(p.x, p.y - w * 0.5, p.x, p.y + w * 0.9);
+      grad.addColorStop(0, 'rgba(120,205,255,0.25)'); grad.addColorStop(1, 'rgba(70,170,255,0.75)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(p.x - w * 0.28, p.y - w * 0.5);
+      ctx.lineTo(p.x + w * 0.28, p.y - w * 0.5);
+      ctx.lineTo(p.x + w * 0.52, p.y + w * 0.9);
+      ctx.lineTo(p.x - w * 0.52, p.y + w * 0.9);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(220,245,255,0.85)'; ctx.lineWidth = 2.4;
+      for (let i = -4; i <= 4; i++) {
+        ctx.beginPath(); ctx.moveTo(p.x + i * w * 0.07, p.y - w * 0.42);
+        ctx.lineTo(p.x + i * w * 0.12, p.y + w * (0.78 + (Math.abs(i) % 3) * 0.09)); ctx.stroke();
+      }
+    }
+  }
+  // Grand Tour: thermal spiral columns + drifting sky lanterns.
+  if (sortie.def.id === 'tour') {
+    for (const th of THERMALS) {
+      for (let i = 0; i < 7; i++) {
+        const rise = ((time * 44 + i * 62) % 400);
+        const p = P(th.x + Math.cos(rise / 46 + i) * 62, 30 + rise, th.z + Math.sin(rise / 46 + i) * 62);
+        if (!p) continue;
+        ctx.strokeStyle = `rgba(139,224,212,${0.75 - rise / 620})`;
+        ctx.lineWidth = clamp(p.s * 3, 2, 7);
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, clamp(p.s * 66, 12, 150), clamp(p.s * 15, 4, 34), 0, 0, 7); ctx.stroke();
+      }
+      const lab = P(th.x, 470, th.z);
+      if (lab) { ctx.fillStyle = '#8be0d4'; ctx.font = '900 17px system-ui'; ctx.textAlign = 'center'; ctx.fillText('THERMAL ↑', lab.x, lab.y); }
+    }
+    for (let i = 0; i < 42; i++) {
+      const lx = -2100 + ((i * 389) % 4200), lz = -2200 + ((i * 547) % 4200);
+      const p = P(lx, 150 + ((i * 71) % 190) + Math.sin(time * 0.8 + i) * 12, lz);
+      if (!p || p.d > 3200) continue;
+      const r = clamp(p.s * 5.5, 2.5, 17);
+      const g = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, r * 3.2);
+      g.addColorStop(0, 'rgba(255,205,110,0.95)'); g.addColorStop(0.4, 'rgba(255,150,60,0.5)'); g.addColorStop(1, 'rgba(255,120,40,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, r * 3.2, 0, 7); ctx.fill();
+      ctx.fillStyle = '#ffe9b0'; ctx.beginPath(); ctx.ellipse(p.x, p.y, r * 0.72, r, 0, 0, 7); ctx.fill();
+    }
+  }
   // Rain streaks in the storm sortie
   if (storm) {
     ctx.strokeStyle = 'rgba(200,225,255,0.4)'; ctx.lineWidth = 1.6; ctx.beginPath();
@@ -523,7 +628,7 @@ export function drawPlane(ctx, W, H, cam, plane, time) {
   const reg = P(...L(3.05, 1.35, -6));
   if (reg && reg.s > 1.1) {
     ctx.fillStyle = '#fff3d6'; ctx.font = `900 ${clamp(reg.s * 2.6, 10, 30)}px system-ui`;
-    ctx.textAlign = 'center'; ctx.fillText(plane.def.id === 'kestrel' ? 'SP-07' : plane.def.id === 'swift' ? 'SP-03' : plane.def.id === 'nighthawk' ? 'SP-21' : 'SP-12', reg.x, reg.y);
+    ctx.textAlign = 'center'; ctx.fillText(plane.def.id === 'kestrel' ? 'SP-07' : plane.def.id === 'swift' ? 'SP-03' : plane.def.id === 'nighthawk' ? 'SP-21' : plane.def.id === 'pelican' ? 'SP-31' : 'SP-12', reg.x, reg.y);
   }
   // Nav lights
   for (const [side, col] of [[-1, '#ff4a4a'], [1, '#4aff8a']]) {

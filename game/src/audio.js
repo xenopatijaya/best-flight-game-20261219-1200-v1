@@ -36,4 +36,7 @@ export const sfx = {
   click: () => tone(740, 0.07, 'triangle', 0.1),
   shutter: () => { tone(1900, 0.05, 'square', 0.1); setTimeout(() => tone(1250, 0.07, 'square', 0.09), 70); },
   radio: () => { tone(1320, 0.06, 'sine', 0.07); setTimeout(() => tone(990, 0.08, 'sine', 0.06), 90); },
+  douse: () => { tone(420, 0.5, 'sine', 0.2, -260); setTimeout(() => tone(880, 0.3, 'triangle', 0.16), 160); },
+  scoop: () => tone(300, 0.4, 'triangle', 0.12, 420),
+  flap: () => tone(560, 0.12, 'triangle', 0.12, -140),
 };

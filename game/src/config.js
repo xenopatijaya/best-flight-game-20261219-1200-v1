@@ -4,6 +4,22 @@ export const PLANES = [
   { id: 'albatross', name: 'SP-12 ALBATROSS', role: 'Heavy lifter · tough hull, lazy turns', topKmh: 318, agility: 0.78, hull: 140, paint: '#1f7a8c', trim: '#ffe9c4' },
   { id: 'swift', name: 'SP-03 SWIFT', role: 'Racer · fastest, fragile', topKmh: 386, agility: 1.22, hull: 72, paint: '#f2b705', trim: '#40260a' },
   { id: 'nighthawk', name: 'SP-21 NIGHTHAWK', role: 'Photo recon · searchlight, steady camera platform', topKmh: 330, agility: 0.92, hull: 112, paint: '#35709f', trim: '#ffe9c4' },
+  { id: 'pelican', name: 'SP-31 PELICAN', role: 'Water-bomber · belly tank, scoop-and-douse', topKmh: 322, agility: 0.84, hull: 128, paint: '#c93a2e', trim: '#fff3d6' },
+];
+
+// Hangar refits: pick one before takeoff, it really changes the plane.
+export const REFITS = [
+  { id: 'tank', name: 'LONG TANK', desc: '+45 L fuel', fuel: 45 },
+  { id: 'armor', name: 'HULL PLATING', desc: '+40 hull', hull: 40 },
+  { id: 'tuned', name: 'TUNED PROP', desc: '+26 km/h top speed', topKmh: 26 },
+  { id: 'burner', name: 'BIG BURNER', desc: 'boost starts full, refills fast', boost: 100 },
+];
+
+// Twelve feats to chase across the seven sorties.
+export const FEATS = [
+  'CLEAN CENTRE', 'LANDMARK BUZZ', 'BULLSEYE DROP', 'POSTCARD PERFECT',
+  'GREASED LANDING', 'SEA SCOOP', 'BLAZE DOUSED', 'THERMAL RIDE',
+  'COMBO ×5', 'LOW PASS', 'FEATHER TOUCH', 'FULL TANK',
 ];
 
 export const SORTIES = [
@@ -31,6 +47,16 @@ export const SORTIES = [
     id: 'photo', no: 'SORTIE 05', name: 'Aurora Photo Run', icon: '◉',
     brief: 'Night over the Lantern Coast, aurora overhead. Frame 5 lit landmarks in the viewfinder and fire the shutter — Mara wants postcards.',
     meta: '5 PHOTOS · NIGHT + AURORA · SPACE = SHUTTER', fuel: 165, wind: 0.3, timePar: 200,
+  },
+  {
+    id: 'fire', no: 'SORTIE 06', name: 'Pinewood Fire', icon: '🔥',
+    brief: 'Three blazes are eating the pinewood. Skim the sea to scoop a belly tank full, then drop the curtain on each fire.',
+    meta: '3 BLAZES · SCOOP THE SEA · SPACE = DROP WATER', fuel: 195, wind: 0.45, timePar: 240,
+  },
+  {
+    id: 'tour', no: 'SORTIE 07', name: 'Lantern Grand Tour', icon: '🏮',
+    brief: 'The full circuit: 10 sky-lantern gates around all eleven islands. Ride the thermals, mind the engine heat.',
+    meta: '10 GATES · THERMALS · FULL CIRCUIT', fuel: 210, wind: 0.35, timePar: 260,
   },
 ];
 

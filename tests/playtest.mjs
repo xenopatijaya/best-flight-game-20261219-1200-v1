@@ -62,8 +62,9 @@ try {
 
   await navigate(base);
   check('menu title SOLSTICE POST', await evaluate(`document.querySelector('h1').textContent.includes('SOLSTICE')`));
-  check('5 sortie cards', await evaluate(`document.querySelectorAll('.card').length`) === 5);
-  check('4 plane cards', await evaluate(`document.querySelectorAll('.plane').length`) === 4);
+  check('7 sortie cards', await evaluate(`document.querySelectorAll('.card').length`) === 7);
+  check('5 plane cards', await evaluate(`document.querySelectorAll('.plane').length`) === 5);
+  check('4 refit chips', await evaluate(`document.querySelectorAll('.refit').length`) === 4);
   await evaluate(`document.getElementById('btn-how').click()`);
   check('howto opens', await evaluate(`!document.getElementById('howto').classList.contains('hidden')`));
   await evaluate(`document.getElementById('btn-how-close').click()`);
@@ -88,6 +89,18 @@ try {
   check('shutter fired, still flying', await evaluate(`window.__game.state().screen`) === 'play');
   await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyP'}))`);
   check('pause overlay', await evaluate(`!document.getElementById('paused').classList.contains('hidden')`));
+  await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyP'})); window.__game.toMenu()`);
+  await evaluate(`document.querySelectorAll('.card')[5].click(); document.querySelectorAll('.plane')[4].click(); document.getElementById('btn-fly').click()`);
+  await sleep(1500);
+  check('pinewood fire sortie flying', await evaluate(`window.__game.state().screen`) === 'play');
+  await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyF'}))`);
+  await sleep(300);
+  check('flaps toggle on', await evaluate(`window.__game.state().flaps`) === true);
+  check('engine heat tracked', typeof await evaluate(`window.__game.state().heat`) === 'number');
+  await evaluate(`window.__game.toMenu()`);
+  await evaluate(`document.querySelectorAll('.card')[6].click(); document.getElementById('btn-fly').click()`);
+  await sleep(1500);
+  check('lantern grand tour flying', await evaluate(`window.__game.state().screen`) === 'play');
 
   if (process.argv.includes('--shots')) {
     const shots = JSON.parse(readFileSync(join(root, 'shots.json'), 'utf8'));

@@ -58,6 +58,27 @@ export const PHOTOS = [
   { x: 760, y: 225, z: 1430, sx: 900, sz: 1750, name: 'SOUTH LANTERN' },
 ];
 
+// Pinewood Fire: three blazes, each with an open-sea scoop run beside it.
+// x/z is the blaze; sx/sz is where you skim the swell to fill the tank.
+export const FIRES = [
+  { x: 1500, z: 760, sx: 700, sz: 1050, name: 'COPPER RIDGE BLAZE' },
+  { x: 1150, z: -780, sx: 1780, sz: -330, name: 'PORT LANTERN BLAZE' },
+  { x: -980, z: -620, sx: -1580, sz: -140, name: 'EMBER PEAK BLAZE' },
+];
+
+// Lantern Grand Tour: ten sky-lantern gates, the full circuit of the coast.
+export const TOUR = [
+  { x: 0, y: 210, z: -520 }, { x: -900, y: 280, z: -920 }, { x: -1650, y: 230, z: -180 },
+  { x: -1250, y: 200, z: 950 }, { x: -320, y: 240, z: 1520 }, { x: 720, y: 220, z: 1420 },
+  { x: 1520, y: 260, z: 520 }, { x: 1720, y: 300, z: -720 }, { x: 920, y: 320, z: -1620 },
+  { x: -240, y: 300, z: -1920 },
+];
+// Thermals: rising air columns on the tour — fly through, gain free height.
+export const THERMALS = [
+  { x: -900, z: -920, r: 170 }, { x: 720, z: 1420, r: 170 },
+  { x: 1720, z: -720, r: 180 }, { x: -240, z: -1920, r: 180 },
+];
+
 // Buzzable landmarks: skim close (but not into) them for a near-miss bonus.
 export const LANDMARKS = [
   { x: 420, y: 95, z: -1180, name: 'BUZZED THE LIGHTHOUSE' },

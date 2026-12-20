@@ -2,7 +2,7 @@
 // Proves each sortie is winnable and measures the bot win-rate per sortie.
 import { PLANES, SORTIES, clamp } from '../game/src/config.js';
 import { newPlane, stepPlane } from '../game/src/flight.js';
-import { newSortie, stepSortie, dropCrate, snapPhoto, framingOf, objectiveOf } from '../game/src/missions.js';
+import { newSortie, stepSortie, dropCrate, dropWater, snapPhoto, framingOf, objectiveOf } from '../game/src/missions.js';
 import { shipAt } from '../game/src/world.js';
 
 function steer(plane, target) {
@@ -23,6 +23,8 @@ function flySortie(si, planeDef, skill = 1) {
   if (def.id === 'landing') Object.assign(plane, { x: 900, y: 320, z: -900, heading: -0.7 });
   if (def.id === 'dash') Object.assign(plane, { x: 60, y: 150, z: -420, heading: 0.45 });
   if (def.id === 'photo') Object.assign(plane, { x: -160, y: 215, z: 1250, heading: 0.34 });
+  if (def.id === 'fire') Object.assign(plane, { x: 380, y: 170, z: 1280, heading: 1.15 });
+  if (def.id === 'tour') Object.assign(plane, { x: 0, y: 210, z: 980, heading: 0 });
   let droppedAt = -9, goAround = false;
   for (let t = 0; t < 420 && !sortie.done; t += 1 / 30) {
     let target = objectiveOf(sortie, t);
@@ -50,7 +52,22 @@ function flySortie(si, planeDef, skill = 1) {
       }
     }
     if (def.id === 'photo' && framingOf(sortie, plane) > 0.62) snapPhoto(sortie, plane);
+    if (def.id === 'fire') {
+      // Scoop run: stay high until close to the sea point, then skim.
+      if (sortie.tank < 85 && Math.hypot(target.x - plane.x, target.z - plane.z) > 750) target = { ...target, y: 165 };
+      else if (sortie.tank < 85) target = { ...target, y: 20 };
+      const f = sortie.fires[sortie.doused];
+      if (f && sortie.tank >= 85) {
+        const dx = f.x - plane.x, dz = f.z - plane.z;
+        const ahead = Math.hypot(dx, dz);
+        const fwd = Math.sin(plane.heading) * dx - Math.cos(plane.heading) * dz;
+        if (ahead < 300 && ahead > 120 && fwd > ahead * 0.82 && plane.y > 110) dropWater(sortie, plane);
+      }
+    }
     const inp = steer(plane, target);
+    if (def.id === 'fire' && sortie.tank < 85) inp.pitch = clamp((20 - plane.y) / 110, -0.34, 0.42); // committed scoop dive
+    if (def.id === 'fire' && sortie.tank < 85 && plane.y < 42) inp.pitch = Math.max(inp.pitch, clamp((20 - plane.y) / 60, -0.08, 0.3)); // skim floor
+    if (def.id === 'fire' && sortie.tank >= 85) inp.pitch = clamp((185 - plane.y) / 130, -0.4, 0.55);
     if (def.id === 'landing' && sortie.idx >= 2) {
       // Speed discipline: hold ~46 m/s on final, pitch tracks the glidepath.
       const wantThr = clamp(0.42 + (46 - plane.speed) * 0.02, 0.18, 0.85);
@@ -74,12 +91,12 @@ function flySortie(si, planeDef, skill = 1) {
     if (process.env.DEBUG) for (const c of sortie.crates) if (c.landed && !c.logged) { c.logged = 1; const sh = shipAt(t); console.log(` crate landed ${c.x.toFixed(0)},${c.z.toFixed(0)} ship ${sh.x.toFixed(0)},${sh.z.toFixed(0)} dist ${Math.hypot(c.x - sh.x, c.z - sh.z).toFixed(0)} hit=${c.hit}`); }
     if (plane.crashed) break;
   }
-  return { won: sortie.won, score: sortie.score, idx: sortie.idx, delivered: sortie.delivered, hull: Math.round(plane.hull), fuel: Math.round(plane.fuel), t: Math.round(sortie.t), landing: sortie.landing };
+  return { won: sortie.won, score: sortie.score, idx: sortie.idx, delivered: sortie.delivered, doused: sortie.doused, feats: sortie.feats, hull: Math.round(plane.hull), fuel: Math.round(plane.fuel), t: Math.round(sortie.t), landing: sortie.landing };
 }
 let fails = 0;
 for (let si = 0; si < SORTIES.length; si++) {
   const r = flySortie(si, PLANES[0]);
-  console.log(`${SORTIES[si].name}: won=${r.won} score=${r.score} objectives=${SORTIES[si].id === 'drop' ? r.delivered + '/3' : r.idx} hull=${r.hull} fuel=${r.fuel} t=${r.t}s${r.landing ? ' landing=' + r.landing.score + ' ' + r.landing.word : ''}`);
+  console.log(`${SORTIES[si].name}: won=${r.won} score=${r.score} objectives=${SORTIES[si].id === 'drop' ? r.delivered + '/3' : SORTIES[si].id === 'fire' ? r.doused + '/3' : r.idx} hull=${r.hull} fuel=${r.fuel} t=${r.t}s feats=${r.feats.length}${r.landing ? ' landing=' + r.landing.score + ' ' + r.landing.word : ''}`);
   if (!r.won) fails++;
 }
 // Win-rate across planes and skill levels (balance evidence).
