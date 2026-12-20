@@ -1,7 +1,9 @@
 // SOLSTICE POST entrypoint (Node 22, standard library only): a golden-hour courier
-// seaplane over the Lantern Coast — Ring Run, Storm Medkit Drop, Golden Landing and
-// Harbour Dash and Aurora Photo Run sorties in four seaplanes, with Mara on
-// harbour radio, stall, wind gusts, fuel and hull decisions.
+// seaplane over the Lantern Coast — seven sorties (Ring Run, Storm Medkit Drop,
+// Golden Landing, Harbour Dash, Aurora Photo Run, Pinewood Fire scoop-and-douse,
+// Lantern Grand Tour thermals) in five seaplanes with four hangar refits and
+// twelve feats, Mara on harbour radio, stall, flaps, engine heat, wind gusts,
+// fuel and hull decisions.
 // The game is this directory's game/ folder, plain static files a desktop browser
 // loads offline (game/index.html and its ES modules, no library, no network).
 // This program hands it in: it copies game/ and screenshots/ from beside this file
@@ -38,7 +40,7 @@ const caps: DossierCaps = {
   game_max_bytes: 50331648,
   game_path_max_bytes: 1000,
 };
-const entryName = 'SOLSTICE POST — 5-sortie courier seaplane, aurora photo run';
+const entryName = 'SOLSTICE POST — 7 sorties, 5 seaplanes, fire scoop-and-douse, grand tour';
 try {
   writeFileSync(
     join(out, 'dossier.json'),

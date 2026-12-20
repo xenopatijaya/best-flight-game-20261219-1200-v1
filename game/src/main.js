@@ -1,8 +1,8 @@
 // SOLSTICE POST — screens, game loop, sortie flow and screenshot staging.
-import { PLANES, SORTIES, clamp } from './config.js';
+import { PLANES, SORTIES, REFITS, FEATS, clamp } from './config.js';
 import { scatterWorld, shipAt } from './world.js';
 import { newPlane, stepPlane } from './flight.js';
-import { newSortie, stepSortie, dropCrate, snapPhoto, objectiveOf, medalFor } from './missions.js';
+import { newSortie, stepSortie, dropCrate, dropWater, snapPhoto, objectiveOf, medalFor } from './missions.js';
 import { makeCamera, drawWorld, drawPlane } from './render3d.js';
 import { drawHud } from './hud.js';
 import { makeInput } from './input.js';
@@ -17,7 +17,7 @@ const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('solstice-' + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('solstice-' + k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
-let selSortie = store.get('sortie', 0), selPlane = store.get('plane', 0);
+let selSortie = store.get('sortie', 0), selPlane = store.get('plane', 0), selRefit = store.get('refit', 0);
 let screen = 'menu', paused = false, soundOn = true;
 let plane = null, sortie = null, camMode = 'chase', time = 0, lastTs = 0, shake = 0;
 let menuPlane = null, menuSortie = null;
@@ -36,10 +36,13 @@ function buildMenu() {
       <span class="bars"><i style="width:${Math.round(p.topKmh / 4)}%"></i><i style="width:${Math.round(p.agility * 72)}%"></i><i style="width:${Math.round(p.hull / 1.5)}%"></i></span>
       <span class="barlabels">SPEED&nbsp;&nbsp;AGILITY&nbsp;&nbsp;HULL</span>
     </button>`).join('');
-  const wins = store.get('wins', 0), flights = store.get('flights', 0);
-  $('menu-stats').innerHTML = `<span>✈ ${flights} sorties flown</span><span>★ ${wins} delivered</span><span>◎ 5 sorties · 4 seaplanes · 11 islands · Mara on radio · medals ★★★</span>`;
+  $('refit-cards').innerHTML = '<span class="refit-label">HANGAR REFIT</span>' + REFITS.map((r, i) => `
+    <button class="refit ${i === selRefit ? 'sel' : ''}" data-refit="${i}"><b>${r.name}</b> ${r.desc}</button>`).join('');
+  const wins = store.get('wins', 0), flights = store.get('flights', 0), feats = store.get('feats', []);
+  $('menu-stats').innerHTML = `<span>✈ ${flights} sorties flown</span><span>★ ${wins} delivered</span><span>◎ 7 sorties · 5 seaplanes · 11 islands · ${feats.length}/${FEATS.length} feats · medals ★★★</span>`;
   document.querySelectorAll('[data-sortie]').forEach((el) => el.onclick = () => { selSortie = +el.dataset.sortie; store.set('sortie', selSortie); sfx.click(); buildMenu(); stageMenuBackdrop(); });
   document.querySelectorAll('[data-plane]').forEach((el) => el.onclick = () => { selPlane = +el.dataset.plane; store.set('plane', selPlane); sfx.click(); buildMenu(); stageMenuBackdrop(); });
+  document.querySelectorAll('[data-refit]').forEach((el) => el.onclick = () => { selRefit = +el.dataset.refit; store.set('refit', selRefit); sfx.click(); buildMenu(); });
 }
 function stageMenuBackdrop() {
   // Live golden-hour backdrop behind the menu: plane banking toward ring 1.
@@ -51,11 +54,18 @@ function stageMenuBackdrop() {
 function startSortie() {
   initAudio();
   sortie = newSortie(SORTIES[selSortie]);
-  plane = newPlane(PLANES[selPlane], SORTIES[selSortie].fuel);
+  plane = newPlane({ ...PLANES[selPlane] }, SORTIES[selSortie].fuel);
+  const refit = REFITS[selRefit];
+  if (refit.fuel) plane.fuel += refit.fuel;
+  if (refit.hull) { plane.hull += refit.hull; plane.def.hull += refit.hull; }
+  if (refit.topKmh) plane.def.topKmh += refit.topKmh;
+  if (refit.boost) plane.boost = refit.boost;
   if (SORTIES[selSortie].id === 'drop') Object.assign(plane, { x: -620, y: 300, z: -1250, heading: 0 });
   if (SORTIES[selSortie].id === 'landing') Object.assign(plane, { x: 900, y: 320, z: -900, heading: -0.7 });
   if (SORTIES[selSortie].id === 'dash') Object.assign(plane, { x: 60, y: 150, z: -420, heading: 0.45 });
   if (SORTIES[selSortie].id === 'photo') Object.assign(plane, { x: -160, y: 215, z: 1250, heading: 0.34 });
+  if (SORTIES[selSortie].id === 'fire') Object.assign(plane, { x: 380, y: 170, z: 1280, heading: 1.15 });
+  if (SORTIES[selSortie].id === 'tour') Object.assign(plane, { x: 0, y: 210, z: 980, heading: 0 });
   screen = 'play'; paused = false; time = 0;
   $('menu').classList.add('hidden'); $('result').classList.add('hidden'); $('howto').classList.add('hidden');
   store.set('flights', store.get('flights', 0) + 1);
@@ -65,17 +75,18 @@ function showResult() {
   const best = Math.max(store.get('best-' + sortie.def.id, 0), sortie.score);
   store.set('best-' + sortie.def.id, best);
   if (sortie.won) store.set('wins', store.get('wins', 0) + 1);
+  store.set('feats', [...new Set([...store.get('feats', []), ...sortie.feats])]);
   $('result-kicker').textContent = sortie.def.no + ' · ' + sortie.def.name.toUpperCase();
   $('result-title').textContent = sortie.won ? 'Delivered before dark' : 'Sortie lost to the dusk';
   $('result-medal').textContent = medalFor(sortie);
   const rows = [
     [sortie.score, 'SCORE'], [best, 'BEST'], [Math.floor(sortie.t / 60) + ':' + String(Math.floor(sortie.t % 60)).padStart(2, '0'), 'TIME'],
-    [sortie.def.id === 'drop' ? sortie.delivered + '/3' : sortie.idx + '/' + sortie.targets.length, 'OBJECTIVES'],
+    [sortie.def.id === 'drop' ? sortie.delivered + '/3' : sortie.def.id === 'fire' ? sortie.doused + '/3' : sortie.idx + '/' + sortie.targets.length, 'OBJECTIVES'],
     [Math.max(0, Math.round(plane.fuel)) + ' L', 'FUEL LEFT'], [Math.max(0, Math.round(plane.hull)), 'HULL'],
     [sortie.clean, 'CLEAN CENTRES'], ['×' + sortie.bestCombo, 'BEST COMBO'],
   ];
   $('result-grid').innerHTML = rows.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
-  $('result-note').textContent = sortie.note;
+  $('result-note').textContent = sortie.note + (sortie.feats.length ? ' Feats: ' + sortie.feats.join(' · ') + '.' : '');
   $('result').classList.remove('hidden');
 }
 const input = makeInput(canvas, {
@@ -83,6 +94,8 @@ const input = makeInput(canvas, {
     if (screen === 'play') {
       if (code === 'Space' && sortie.def.id === 'drop') { if (dropCrate(sortie, plane)) sfx.drop(); }
       if (code === 'Space' && sortie.def.id === 'photo') { const r = snapPhoto(sortie, plane); if (r) { sfx.shutter(); if (r === 'photo-hit') setTimeout(() => sfx.radio(), 240); } }
+      if (code === 'Space' && sortie.def.id === 'fire') { if (dropWater(sortie, plane)) sfx.drop(); }
+      if (code === 'KeyF') { plane.flaps = !plane.flaps; sfx.flap(); }
       if (code === 'KeyC') camMode = camMode === 'chase' ? 'cockpit' : camMode === 'cockpit' ? 'tower' : 'chase';
       if (code === 'KeyP') { paused = !paused; $('paused').classList.toggle('hidden', !paused); }
       if (code === 'Escape') toMenu();
@@ -128,6 +141,9 @@ function frame(ts) {
       if (e === 'ring') sfx.ring(false); if (e === 'ring-clean') sfx.ring(true);
       if (e === 'drop-hit') sfx.hit(); if (e === 'drop-miss') sfx.miss();
       if (e === 'buzz') sfx.ring(true);
+      if (e === 'douse') { sfx.douse(); setTimeout(() => sfx.radio(), 300); }
+      if (e === 'douse-miss') sfx.miss();
+      if (e === 'thermal') sfx.scoop();
     }
     engineSound(plane.throttle, plane.boosting, true);
     if (sortie.done) setTimeout(showResult, 900);
@@ -158,18 +174,21 @@ function drawCockpitFrame() {
 
 // Deterministic screenshot staging (?shot=cover|menu|drop|landing)
 function stageShot(name) {
+  try { localStorage.clear(); } catch { /* staging only */ }
+  selSortie = 0; selPlane = 0; selRefit = 0;
   buildMenu(); stageMenuBackdrop();
   if (name === 'menu') { screen = 'menu'; time = 4.2; return; }
   $('menu').classList.add('hidden');
   screen = 'play'; paused = true;
   if (name === 'cover') {
-    // Aurora Photo Run cover: Nighthawk framing the lit home tower at night.
-    selSortie = 4; sortie = newSortie(SORTIES[4]); plane = newPlane(PLANES[3], 148);
-    Object.assign(plane, { x: 238, y: 224, z: -698, heading: 0.39, bank: -0.34, pitch: 0.04, speed: 79, throttle: 0.84, boosting: false, boost: 72, vy: 2.8, prop: 1.1 });
-    sortie.score = 1120; sortie.idx = 1; sortie.combo = 1;
-    sortie.radio = '“Oh, that tower shot goes\non the harbour wall!”';
-    sortie.banner = 'AURORA PHOTO — THE LIGHTHOUSE';
-    sortie.bannerSub = 'Searchlight on · viewfinder green · SPACE fires the shutter';
+    // Pinewood Fire cover: Pelican water-bomber dropping the curtain on Copper Ridge.
+    selSortie = 5; sortie = newSortie(SORTIES[5]); plane = newPlane(PLANES[4], 164);
+    Object.assign(plane, { x: 1160, y: 205, z: 1010, heading: 0.94, bank: -0.3, pitch: 0.03, speed: 82, throttle: 0.88, boosting: false, boost: 64, vy: 1.6, prop: 1.1, heat: 63 });
+    sortie.score = 940; sortie.doused = 0; sortie.combo = 2; sortie.tank = 88; sortie.feats = ['SEA SCOOP', 'FULL TANK', 'LOW PASS'];
+    sortie.drops.push({ x: 1395, y: 122, z: 835, vx: 0, vz: 0, vy: 0, landed: false });
+    sortie.radio = '“Steam rising — that is\nthe one, love!”';
+    sortie.banner = 'WATER AWAY — COPPER RIDGE BLAZE';
+    sortie.bannerSub = 'Scooped the sea · curtain falling · 7 sorties · 5 seaplanes';
     sortie.bannerT = 9;
     time = 6.4;
   } else if (name === 'drop') {
@@ -195,7 +214,7 @@ function stageShot(name) {
   window.__shotReady = true;
 }
 window.__game = { get screen() { return screen; }, startSortie, toMenu,
-  state: () => ({ screen, score: sortie?.score, idx: sortie?.idx, done: sortie?.done, won: sortie?.won, speed: plane?.speed, y: plane?.y }) };
+  state: () => ({ screen, score: sortie?.score, idx: sortie?.idx, done: sortie?.done, won: sortie?.won, speed: plane?.speed, y: plane?.y, heat: plane?.heat, flaps: plane?.flaps, tank: sortie?.tank, doused: sortie?.doused, feats: sortie?.feats }) };
 const shot = params.get('shot');
 if (shot) stageShot(shot); else { buildMenu(); stageMenuBackdrop(); }
 requestAnimationFrame(frame);

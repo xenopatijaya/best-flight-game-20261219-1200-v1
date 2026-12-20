@@ -91,11 +91,21 @@ export function drawHud(ctx, W, H, plane, sortie, objective, time) {
   ctx.fillStyle = '#fff'; ctx.save(); ctx.translate(rx, ry); ctx.rotate(plane.heading);
   ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(6, 8); ctx.lineTo(-6, 8); ctx.closePath(); ctx.fill(); ctx.restore();
   ctx.fillStyle = TEAL; ctx.font = '800 11px system-ui'; ctx.fillText('LANTERN COAST', rx, ry + 96);
-  // Gauges (bottom right): fuel / hull / boost
-  panel(ctx, W - 268, H - 150, 246, 128);
-  gauge(ctx, W - 248, H - 122, 206, 'FUEL', plane.fuel / sortie.def.fuel, '#ffc857');
-  gauge(ctx, W - 248, H - 88, 206, 'HULL', plane.hull / plane.def.hull, '#8be0d4');
-  gauge(ctx, W - 248, H - 54, 206, plane.boosting ? 'BOOST!' : 'BOOST', plane.boost / 100, '#ff8a3a');
+  // Gauges (bottom right): fuel / hull / boost / engine heat
+  panel(ctx, W - 268, H - 182, 246, 160);
+  gauge(ctx, W - 248, H - 154, 206, 'FUEL', plane.fuel / sortie.def.fuel, '#ffc857');
+  gauge(ctx, W - 248, H - 120, 206, 'HULL', plane.hull / plane.def.hull, '#8be0d4');
+  gauge(ctx, W - 248, H - 86, 206, plane.boosting ? 'BOOST!' : 'BOOST', plane.boost / 100, '#ff8a3a');
+  gauge(ctx, W - 248, H - 52, 206, plane.overheated ? 'HEAT!!' : 'HEAT', plane.heat / 100, plane.heat > 78 ? '#ff5a4a' : '#e85d2a');
+  if (plane.flaps) {
+    panel(ctx, 22, H / 2 + 162, 138, 38);
+    ctx.textAlign = 'center'; ctx.fillStyle = TEAL; ctx.font = '900 17px system-ui';
+    ctx.fillText('FLAPS DOWN', 91, H / 2 + 187);
+  }
+  if (plane.overheated) {
+    ctx.textAlign = 'center'; ctx.fillStyle = '#ff5a4a'; ctx.font = '900 26px system-ui';
+    if (Math.sin(time * 9) > -0.2) ctx.fillText('⚠ ENGINE OVERHEATED — EASE OFF', W / 2, H - 228);
+  }
   // Score + objective distance (top corners)
   panel(ctx, 22, 16, 218, 74);
   ctx.textAlign = 'left'; ctx.fillStyle = AMBER; ctx.font = '800 12px system-ui';
@@ -135,14 +145,22 @@ export function drawHud(ctx, W, H, plane, sortie, objective, time) {
     ctx.fillStyle = AMBER; ctx.font = '800 12px system-ui';
     ctx.fillText(sortie.def.wind > 0.8 ? 'GUSTING' : sortie.def.wind > 0.3 ? 'BREEZY' : 'CALM', W - 96, 128);
   }
-  if (sortie.def.id === 'drop' || sortie.def.id === 'dash' || sortie.def.id === 'photo') {
-    panel(ctx, W / 2 - 300, H - 196, 600, 42);
+  if (['drop', 'dash', 'photo', 'fire', 'tour'].includes(sortie.def.id)) {
+    panel(ctx, W / 2 - 330, H - 196, 660, 42);
     ctx.textAlign = 'center'; ctx.fillStyle = INK; ctx.font = '900 20px system-ui';
     ctx.fillText(sortie.def.id === 'drop'
       ? `✚ DELIVERED ${sortie.delivered}/3 · CRATES ${sortie.cratesLeft} · SPACE = DROP`
       : sortie.def.id === 'photo'
         ? `◉ PHOTO ${Math.min(sortie.idx + 1, 5)}/5 · FRAMING ${Math.round(framingOf(sortie, plane) * 100)}% · SPACE = SHUTTER`
-        : `⚓ CHECKPOINT ${Math.min(sortie.idx + 1, 6)}/6 · BUZZ LANDMARKS +200`, W / 2, H - 168);
+        : sortie.def.id === 'fire'
+          ? `🔥 BLAZES OUT ${sortie.doused}/3 · TANK ${Math.round(sortie.tank)}%${sortie.scooping ? ' SCOOPING…' : ''} · SPACE = DROP WATER`
+          : sortie.def.id === 'tour'
+            ? `🏮 LANTERN ${Math.min(sortie.idx + 1, 10)}/10 · RIDE THERMALS · WATCH ENGINE HEAT`
+            : `⚓ CHECKPOINT ${Math.min(sortie.idx + 1, 6)}/6 · BUZZ LANDMARKS +200`, W / 2, H - 168);
+    if (sortie.def.id === 'fire') {
+      ctx.fillStyle = 'rgba(255,243,214,0.18)'; ctx.beginPath(); ctx.roundRect(W / 2 - 200, H - 150, 400, 12, 6); ctx.fill();
+      ctx.fillStyle = '#4ac8ff'; ctx.beginPath(); ctx.roundRect(W / 2 - 200, H - 150, 400 * sortie.tank / 100, 12, 6); ctx.fill();
+    }
   }
   // Mara on the radio — the harbour master narrates every sortie.
   if (sortie.radio) {
