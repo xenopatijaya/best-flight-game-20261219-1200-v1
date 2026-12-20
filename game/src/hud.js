@@ -2,6 +2,7 @@
 import { clamp, kmh } from './config.js';
 import { headingDeg } from './flight.js';
 import { ISLANDS } from './world.js';
+import { framingOf } from './missions.js';
 
 const INK = '#fff3d6', AMBER = '#ffc857', TEAL = '#8be0d4';
 function panel(ctx, x, y, w, h) {
@@ -134,12 +135,45 @@ export function drawHud(ctx, W, H, plane, sortie, objective, time) {
     ctx.fillStyle = AMBER; ctx.font = '800 12px system-ui';
     ctx.fillText(sortie.def.wind > 0.8 ? 'GUSTING' : sortie.def.wind > 0.3 ? 'BREEZY' : 'CALM', W - 96, 128);
   }
-  if (sortie.def.id === 'drop' || sortie.def.id === 'dash') {
+  if (sortie.def.id === 'drop' || sortie.def.id === 'dash' || sortie.def.id === 'photo') {
     panel(ctx, W / 2 - 300, H - 196, 600, 42);
     ctx.textAlign = 'center'; ctx.fillStyle = INK; ctx.font = '900 20px system-ui';
     ctx.fillText(sortie.def.id === 'drop'
       ? `✚ DELIVERED ${sortie.delivered}/3 · CRATES ${sortie.cratesLeft} · SPACE = DROP`
-      : `⚓ CHECKPOINT ${Math.min(sortie.idx + 1, 6)}/6 · BUZZ LANDMARKS +200`, W / 2, H - 168);
+      : sortie.def.id === 'photo'
+        ? `◉ PHOTO ${Math.min(sortie.idx + 1, 5)}/5 · FRAMING ${Math.round(framingOf(sortie, plane) * 100)}% · SPACE = SHUTTER`
+        : `⚓ CHECKPOINT ${Math.min(sortie.idx + 1, 6)}/6 · BUZZ LANDMARKS +200`, W / 2, H - 168);
+  }
+  // Mara on the radio — the harbour master narrates every sortie.
+  if (sortie.radio) {
+    panel(ctx, 22, 146, 252, 66);
+    ctx.fillStyle = '#ff8a3a'; ctx.beginPath(); ctx.arc(44, 168, 7, 0, 7); ctx.fill();
+    ctx.textAlign = 'left'; ctx.fillStyle = AMBER; ctx.font = '900 13px system-ui';
+    ctx.fillText('MARA · HARBOUR RADIO', 60, 173);
+    ctx.fillStyle = INK; ctx.font = 'italic 600 14.5px system-ui';
+    sortie.radio.split('\n').forEach((line, i) => ctx.fillText(line, 40, 193 + i * 18));
+  }
+  // Photo viewfinder: corner brackets + framing meter, shutter flash.
+  if (sortie.def.id === 'photo') {
+    const q = framingOf(sortie, plane), cx = W / 2, cy = H / 2 - 42, hw = 300, hh = 152;
+    ctx.strokeStyle = q > 0.62 ? '#7dffb0' : q > 0.34 ? AMBER : 'rgba(255,243,214,0.75)';
+    ctx.lineWidth = 5; ctx.lineCap = 'round';
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + sx * hw, cy + sy * hh - sy * 52);
+      ctx.lineTo(cx + sx * hw, cy + sy * hh);
+      ctx.lineTo(cx + sx * hw - sx * 52, cy + sy * hh);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(18,10,34,0.62)'; ctx.beginPath(); ctx.roundRect(cx - 150, cy + hh + 14, 300, 30, 10); ctx.fill();
+    ctx.fillStyle = q > 0.62 ? '#7dffb0' : AMBER;
+    ctx.beginPath(); ctx.roundRect(cx - 142, cy + hh + 21, 284 * q, 16, 8); ctx.fill();
+    ctx.fillStyle = INK; ctx.font = '900 14px system-ui'; ctx.textAlign = 'center';
+    ctx.fillText(q > 0.82 ? 'POSTCARD PERFECT — FIRE!' : q > 0.34 ? 'IN FRAME — SPACE!' : 'FRAME THE SUBJECT', cx, cy + hh + 34);
+  }
+  if (sortie.flashT > 0) {
+    ctx.fillStyle = `rgba(255,255,255,${Math.min(0.85, sortie.flashT * 1.9)})`;
+    ctx.fillRect(0, 0, W, H);
   }
 }
 function tape(ctx, x, y, w, h, value, max, col) {

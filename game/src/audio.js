@@ -34,4 +34,6 @@ export const sfx = {
   thump: () => tone(74, 0.34, 'sine', 0.3, -30),
   crash: () => tone(120, 0.7, 'sawtooth', 0.22, -80),
   click: () => tone(740, 0.07, 'triangle', 0.1),
+  shutter: () => { tone(1900, 0.05, 'square', 0.1); setTimeout(() => tone(1250, 0.07, 'square', 0.09), 70); },
+  radio: () => { tone(1320, 0.06, 'sine', 0.07); setTimeout(() => tone(990, 0.08, 'sine', 0.06), 90); },
 };

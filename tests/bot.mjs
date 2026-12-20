@@ -2,7 +2,7 @@
 // Proves each sortie is winnable and measures the bot win-rate per sortie.
 import { PLANES, SORTIES, clamp } from '../game/src/config.js';
 import { newPlane, stepPlane } from '../game/src/flight.js';
-import { newSortie, stepSortie, dropCrate, objectiveOf } from '../game/src/missions.js';
+import { newSortie, stepSortie, dropCrate, snapPhoto, framingOf, objectiveOf } from '../game/src/missions.js';
 import { shipAt } from '../game/src/world.js';
 
 function steer(plane, target) {
@@ -22,6 +22,7 @@ function flySortie(si, planeDef, skill = 1) {
   if (def.id === 'drop') Object.assign(plane, { x: -620, y: 300, z: -1250, heading: 0 });
   if (def.id === 'landing') Object.assign(plane, { x: 900, y: 320, z: -900, heading: -0.7 });
   if (def.id === 'dash') Object.assign(plane, { x: 60, y: 150, z: -420, heading: 0.45 });
+  if (def.id === 'photo') Object.assign(plane, { x: -160, y: 215, z: 1250, heading: 0.34 });
   let droppedAt = -9, goAround = false;
   for (let t = 0; t < 420 && !sortie.done; t += 1 / 30) {
     let target = objectiveOf(sortie, t);
@@ -48,6 +49,7 @@ function flySortie(si, planeDef, skill = 1) {
         if (process.env.DEBUG) console.log(`DROP t=${t.toFixed(1)} plane=${plane.x.toFixed(0)},${plane.y.toFixed(0)},${plane.z.toFixed(0)} ship=${ship.x.toFixed(0)},${ship.z.toFixed(0)} ahead=${ahead.toFixed(0)}`);
       }
     }
+    if (def.id === 'photo' && framingOf(sortie, plane) > 0.62) snapPhoto(sortie, plane);
     const inp = steer(plane, target);
     if (def.id === 'landing' && sortie.idx >= 2) {
       // Speed discipline: hold ~46 m/s on final, pitch tracks the glidepath.
@@ -85,6 +87,6 @@ let wins = 0, runs = 0;
 for (const p of PLANES) for (let si = 0; si < SORTIES.length; si++) for (const skill of [1, 0.82]) {
   runs++; if (flySortie(si, p, skill).won) wins++;
 }
-console.log(`bot win-rate: ${wins}/${runs} = ${(100 * wins / runs).toFixed(0)}% across 3 planes × 4 sorties × 2 skills`);
+console.log(`bot win-rate: ${wins}/${runs} = ${(100 * wins / runs).toFixed(0)}% across ${PLANES.length} planes × ${SORTIES.length} sorties × 2 skills`);
 if (fails) { console.log('BOT GATE FAILED'); process.exit(1); }
-console.log('BOT GATE PASS — all 4 sorties winnable by autopilot');
+console.log(`BOT GATE PASS — all ${SORTIES.length} sorties winnable by autopilot`);

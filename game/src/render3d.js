@@ -47,14 +47,48 @@ function shade(hex, f) {
   return `rgb(${r | 0},${g | 0},${b | 0})`;
 }
 
-export function drawWorld(ctx, W, H, cam, plane, sortie, scatter, time, storm) {
+export function drawWorld(ctx, W, H, cam, plane, sortie, scatter, time, mode) {
+  const storm = mode === 'drop' || mode === true;
+  const night = mode === 'photo';
   const P = projector(cam, W, H);
-  // Sky: layered sunset bands + sun disc + sea glow handled by water pass.
+  // Sky: layered sunset bands, storm grey, or aurora night for photo recon.
   const sky = ctx.createLinearGradient(0, 0, 0, H * 0.72);
-  if (storm) { sky.addColorStop(0, '#2c3550'); sky.addColorStop(0.55, '#5a5a72'); sky.addColorStop(1, '#c98a5e'); }
+  if (night) { sky.addColorStop(0, '#060a24'); sky.addColorStop(0.5, '#14264e'); sky.addColorStop(0.82, '#274b73'); sky.addColorStop(1, '#3a6e8c'); }
+  else if (storm) { sky.addColorStop(0, '#2c3550'); sky.addColorStop(0.55, '#5a5a72'); sky.addColorStop(1, '#c98a5e'); }
   else { sky.addColorStop(0, '#3b2a6e'); sky.addColorStop(0.38, '#9c4a7a'); sky.addColorStop(0.66, '#e8703f'); sky.addColorStop(1, '#ffc857'); }
   ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
-  const sun = P(cam.pos.x + Math.sin(cam.yaw + 0.5) * 4000, 260, cam.pos.z - Math.cos(cam.yaw + 0.5) * 4000);
+  if (night) {
+    // Stars + three aurora curtains rippling over the coast.
+    for (let i = 0; i < 190; i++) {
+      const sx = (i * 613) % W, sy = (i * 389) % Math.round(H * 0.52);
+      ctx.fillStyle = `rgba(255,255,255,${0.35 + ((i * 37) % 10) / 16})`;
+      ctx.fillRect(sx, sy, i % 9 === 0 ? 2.6 : 1.5, i % 9 === 0 ? 2.6 : 1.5);
+    }
+    for (const [base, amp, col, alpha] of [[118, 46, '80,255,190', 0.5], [166, 56, '90,220,255', 0.38], [82, 34, '190,120,255', 0.34]]) {
+      for (let band = 0; band < 3; band++) {
+        ctx.fillStyle = `rgba(${col},${alpha * (1 - band * 0.3)})`;
+        ctx.beginPath();
+        for (let x = -40; x <= W + 40; x += 32) {
+          const y = base + band * 26 + Math.sin(x / 230 + time * 0.35 + base) * amp + Math.sin(x / 71 - time * 0.22) * 9;
+          x === -40 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        }
+        for (let x = W + 40; x >= -40; x -= 32) {
+          const y = base + band * 26 + 64 + Math.sin(x / 230 + time * 0.35 + base) * amp;
+          ctx.lineTo(x, y);
+        }
+        ctx.closePath(); ctx.fill();
+      }
+    }
+    // Moon with halo.
+    const mx = W * 0.8, my = 104;
+    const mg = ctx.createRadialGradient(mx, my, 6, mx, my, 130);
+    mg.addColorStop(0, 'rgba(230,242,255,0.75)'); mg.addColorStop(1, 'rgba(160,200,255,0)');
+    ctx.fillStyle = mg; ctx.fillRect(mx - 130, my - 130, 260, 260);
+    ctx.fillStyle = '#f2f6ff'; ctx.beginPath(); ctx.arc(mx, my, 30, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(190,205,230,0.8)';
+    for (const [ox, oy, r] of [[-9, -6, 6], [8, 9, 4.5], [11, -11, 3.4]]) { ctx.beginPath(); ctx.arc(mx + ox, my + oy, r, 0, 7); ctx.fill(); }
+  }
+  const sun = night ? null : P(cam.pos.x + Math.sin(cam.yaw + 0.5) * 4000, 260, cam.pos.z - Math.cos(cam.yaw + 0.5) * 4000);
   if (sun) {
     const g = ctx.createRadialGradient(sun.x, sun.y, 8, sun.x, sun.y, 260);
     g.addColorStop(0, 'rgba(255,240,200,0.95)'); g.addColorStop(0.25, 'rgba(255,190,90,0.55)'); g.addColorStop(1, 'rgba(255,150,60,0)');
@@ -78,7 +112,8 @@ export function drawWorld(ctx, W, H, cam, plane, sortie, scatter, time, storm) {
   }
   // Sea base
   const sea = ctx.createLinearGradient(0, H * 0.42, 0, H);
-  sea.addColorStop(0, storm ? '#33506b' : '#7a4a72'); sea.addColorStop(0.35, storm ? '#1f3d57' : '#274b73'); sea.addColorStop(1, '#12283f');
+  if (night) { sea.addColorStop(0, '#1d3a5e'); sea.addColorStop(0.4, '#122a4a'); sea.addColorStop(1, '#081a30'); }
+  else { sea.addColorStop(0, storm ? '#33506b' : '#7a4a72'); sea.addColorStop(0.35, storm ? '#1f3d57' : '#274b73'); sea.addColorStop(1, '#12283f'); }
   ctx.fillStyle = sea; ctx.fillRect(0, H * 0.42, W, H * 0.58);
 
   const polys = []; // {pts, d, fill, stroke, lw}
@@ -100,7 +135,8 @@ export function drawWorld(ctx, W, H, cam, plane, sortie, scatter, time, storm) {
     if (terrainHeight(x, z) > 2) continue;
     const wob = Math.sin(time * 1.6 + i * 2.1 + j * 1.3) * 6;
     quad([x - 52, 0, z + wob], [x + 52, 0, z + wob], [x + 52, 0, z + 14 + wob], [x - 52, 0, z + 14 + wob],
-      (i + j) % 3 === 0 ? 'rgba(255,190,110,0.20)' : 'rgba(140,220,230,0.10)');
+      night ? ((i + j) % 3 === 0 ? 'rgba(150,255,210,0.16)' : 'rgba(170,210,255,0.10)')
+        : (i + j) % 3 === 0 ? 'rgba(255,190,110,0.20)' : 'rgba(140,220,230,0.10)');
   }
 
   // Islands: stacked contour fans (sand -> grass -> rock peak).
@@ -124,7 +160,7 @@ export function drawWorld(ctx, W, H, cam, plane, sortie, scatter, time, storm) {
           [isl.x + Math.cos(t1) * a.r * wob(t1), a.y, isl.z + Math.sin(t1) * a.r * wob(t1)],
           [isl.x + Math.cos(t1) * b.r * wob(t1), b.y, isl.z + Math.sin(t1) * b.r * wob(t1)],
           [isl.x + Math.cos(t0) * b.r * wob(t0), b.y, isl.z + Math.sin(t0) * b.r * wob(t0)],
-          shade(b.c.startsWith('#') ? b.c : '#4d9e57', 0.86 + 0.24 * Math.max(0, Math.cos(t0 + 0.7))));
+          shade(b.c.startsWith('#') ? b.c : '#4d9e57', (0.8 + 0.38 * Math.max(0, Math.cos(t0 + 0.7)) + 0.1 * Math.sin(t0 * 5 + isl.x)) * (night ? 0.5 : 1)));
       }
     }
     const top = layers[layers.length - 1];
@@ -195,7 +231,7 @@ export function drawWorld(ctx, W, H, cam, plane, sortie, scatter, time, storm) {
     const p = P(hse.x, hse.y + hse.h * 0.55, hse.z);
     if (!p) continue;
     ctx.fillStyle = 'rgba(255,214,120,0.95)';
-    const s = clamp(p.s * 2.2, 1.4, 5);
+    const s = clamp(p.s * (night ? 3.4 : 2.2), 1.4, night ? 8 : 5);
     ctx.fillRect(p.x - s, p.y, s, s * 1.3); ctx.fillRect(p.x + s * 0.6, p.y - s * 0.8, s, s * 1.3);
   }
   // Lighthouse beam sweeping the approach.
@@ -249,7 +285,7 @@ export function drawWorld(ctx, W, H, cam, plane, sortie, scatter, time, storm) {
   const cloudList = scatter.clouds.map((c) => ({ c, p: P(c.x, c.y, c.z) })).filter((o) => o.p).sort((a, b) => b.p.d - a.p.d);
   for (const { c, p } of cloudList) {
     const w = c.s * p.s * 1.6, h = w * 0.24;
-    ctx.fillStyle = storm && c.dark ? 'rgba(52,58,82,0.88)' : 'rgba(255,214,190,0.82)';
+    ctx.fillStyle = night ? 'rgba(24,36,70,0.72)' : storm && c.dark ? 'rgba(52,58,82,0.88)' : 'rgba(255,214,190,0.82)';
     for (const [ox, oy, s] of [[-0.32, 0.1, 0.62], [0, -0.12, 0.85], [0.34, 0.08, 0.58]]) {
       ctx.beginPath(); ctx.ellipse(p.x + ox * w, p.y + oy * h, w * s * 0.5, h * s, 0, 0, 7); ctx.fill();
     }
@@ -278,7 +314,41 @@ export function drawWorld(ctx, W, H, cam, plane, sortie, scatter, time, storm) {
       if (c) { ctx.fillStyle = '#fff3d6'; ctx.font = `900 ${clamp(c.s * 15, 13, 30)}px system-ui`; ctx.textAlign = 'center'; ctx.fillText('◎', c.x, c.y + 8); }
     }
   };
-  sortie.targets.forEach((t, i) => drawRing(t, i === sortie.idx, i < sortie.idx));
+  if (!night) sortie.targets.forEach((t, i) => drawRing(t, i === sortie.idx, i < sortie.idx));
+  if (night) {
+    // Searchlight cone from the belly + beacon and name over the subject.
+    const fwd = forwardVec(plane);
+    const belly = P(plane.x, plane.y - 5, plane.z);
+    const spot = P(plane.x + fwd.x * 300, 4, plane.z + fwd.z * 300);
+    if (belly && spot) {
+      const g = ctx.createLinearGradient(belly.x, belly.y, spot.x, spot.y);
+      g.addColorStop(0, 'rgba(255,246,200,0.5)'); g.addColorStop(1, 'rgba(255,246,200,0.05)');
+      ctx.fillStyle = g; ctx.beginPath();
+      ctx.moveTo(belly.x, belly.y);
+      ctx.lineTo(spot.x - 66, spot.y); ctx.lineTo(spot.x + 66, spot.y);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,240,190,0.35)';
+      ctx.beginPath(); ctx.ellipse(spot.x, spot.y, 70, 15, 0, 0, 7); ctx.fill();
+    }
+    const t = sortie.targets[sortie.idx];
+    if (t) {
+      const top = P(t.sx, 300, t.sz), base = P(t.sx, 20, t.sz), camPt = P(t.x, t.y, t.z);
+      if (top && base) {
+        ctx.strokeStyle = 'rgba(125,255,176,0.75)'; ctx.lineWidth = 4; ctx.setLineDash([12, 10]);
+        ctx.beginPath(); ctx.moveTo(base.x, base.y); ctx.lineTo(top.x, top.y); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = '#7dffb0'; ctx.font = '900 21px system-ui'; ctx.textAlign = 'center';
+        ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 8;
+        if (top.y > 185) ctx.fillText('◉ ' + t.name, top.x, top.y - 14); ctx.shadowBlur = 0;
+      }
+      if (camPt) {
+        ctx.strokeStyle = '#ffc857'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(camPt.x, camPt.y - 30); ctx.lineTo(camPt.x + 30, camPt.y);
+        ctx.lineTo(camPt.x, camPt.y + 30); ctx.lineTo(camPt.x - 30, camPt.y); ctx.closePath(); ctx.stroke();
+        ctx.fillStyle = '#ffc857'; ctx.font = '900 16px system-ui'; ctx.textAlign = 'center';
+        ctx.fillText('CAMERA POINT', camPt.x, camPt.y - 42);
+      }
+    }
+  }
   if (sortie.def.id === 'drop') {
     const ship = shipAt(time);
     drawRing({ x: ship.x, y: 30, z: ship.z }, true, false);
@@ -406,19 +476,54 @@ export function drawPlane(ctx, W, H, cam, plane, time) {
     ctx.closePath(); ctx.fillStyle = fc.fill; ctx.fill();
     ctx.strokeStyle = 'rgba(40,18,10,0.28)'; ctx.lineWidth = 1; ctx.stroke();
   }
-  // Propeller blur disc + spinner + registration
+  // Wing panel lines + roundels, canopy pilot, antenna wire to the fin.
+  for (const side of [-1, 1]) {
+    for (const lx of [6, 10, 13.5]) {
+      const a = P(...L(side * lx, 4.35 + lx * 0.085, 4.3 - lx * 0.04));
+      const b = P(...L(side * lx, 4.35 + lx * 0.085, -2.4));
+      if (a && b) { ctx.strokeStyle = 'rgba(40,18,10,0.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+    }
+    const rd = P(...L(side * 11.5, 5.35, 0.8));
+    if (rd) {
+      const rr = clamp(rd.s * 2.1, 4, 30);
+      ctx.fillStyle = '#274b73'; ctx.beginPath(); ctx.ellipse(rd.x, rd.y, rr, rr * 0.42, plane.bank, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff3d6'; ctx.beginPath(); ctx.ellipse(rd.x, rd.y, rr * 0.62, rr * 0.26, plane.bank, 0, 7); ctx.fill();
+      ctx.fillStyle = '#b33a2b'; ctx.beginPath(); ctx.ellipse(rd.x, rd.y, rr * 0.3, rr * 0.13, plane.bank, 0, 7); ctx.fill();
+    }
+  }
+  const pilot = P(...L(0, 4.6, 3.4));
+  if (pilot) {
+    const pr = clamp(pilot.s * 1.05, 3, 16);
+    ctx.fillStyle = '#2b1a12'; ctx.beginPath(); ctx.arc(pilot.x, pilot.y, pr, 0, 7); ctx.fill();
+    ctx.fillStyle = '#f4e3c2'; ctx.beginPath(); ctx.arc(pilot.x, pilot.y - pr * 0.35, pr * 0.82, Math.PI, 0); ctx.fill();
+    ctx.strokeStyle = '#8be0d4'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(pilot.x, pilot.y, pr * 1.02, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
+  }
+  const mast = P(...L(0, 8.6, 0.5)), finTop = P(...L(0, 9.2, -12.2)), canopyTop = P(...L(0, 5.6, 1.2));
+  if (mast && finTop && canopyTop) {
+    ctx.strokeStyle = 'rgba(20,16,24,0.8)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(canopyTop.x, canopyTop.y); ctx.lineTo(mast.x, mast.y); ctx.lineTo(finTop.x, finTop.y); ctx.stroke();
+  }
+  // Propeller blur disc + spinning blades + spinner + registration
   const nose = P(...L(0, 0.4, 14.2));
   if (nose) {
     const r = clamp(nose.s * 6.4, 8, 90);
     ctx.fillStyle = 'rgba(30,26,34,0.30)'; ctx.beginPath(); ctx.ellipse(nose.x, nose.y, r * 0.32, r, plane.bank, 0, 7); ctx.fill();
     ctx.strokeStyle = 'rgba(255,243,214,0.5)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.ellipse(nose.x, nose.y, r * 0.32, r, plane.bank, 0, 7); ctx.stroke();
+    ctx.strokeStyle = 'rgba(24,20,28,0.85)'; ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const a = plane.prop + (i * Math.PI * 2) / 3;
+      ctx.lineWidth = clamp(nose.s * 0.85, 3, 12);
+      ctx.beginPath(); ctx.moveTo(nose.x, nose.y);
+      ctx.lineTo(nose.x + Math.cos(a) * r * 0.3, nose.y + Math.sin(a) * r * 0.94); ctx.stroke();
+    }
     ctx.fillStyle = '#b33a2b'; ctx.beginPath(); ctx.arc(nose.x, nose.y, clamp(nose.s * 1.1, 3, 14), 0, 7); ctx.fill();
   }
   const reg = P(...L(3.05, 1.35, -6));
   if (reg && reg.s > 1.1) {
     ctx.fillStyle = '#fff3d6'; ctx.font = `900 ${clamp(reg.s * 2.6, 10, 30)}px system-ui`;
-    ctx.textAlign = 'center'; ctx.fillText(plane.def.id === 'kestrel' ? 'SP-07' : plane.def.id === 'swift' ? 'SP-03' : 'SP-12', reg.x, reg.y);
+    ctx.textAlign = 'center'; ctx.fillText(plane.def.id === 'kestrel' ? 'SP-07' : plane.def.id === 'swift' ? 'SP-03' : plane.def.id === 'nighthawk' ? 'SP-21' : 'SP-12', reg.x, reg.y);
   }
   // Nav lights
   for (const [side, col] of [[-1, '#ff4a4a'], [1, '#4aff8a']]) {

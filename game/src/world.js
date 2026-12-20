@@ -48,6 +48,16 @@ export const DASH = [
   { x: 420, y: 120, z: -1180 }, { x: 900, y: 105, z: -900 }, { x: 1250, y: 95, z: -560 },
   { x: 900, y: 80, z: -80 }, { x: 420, y: 70, z: 320 }, { x: 120, y: 62, z: 700 },
 ];
+// Aurora Photo Run: five lit subjects to frame at night. x/y/z is the ideal
+// camera point; sx/sz is the subject on the ground the shutter must catch.
+export const PHOTOS = [
+  { x: 120, y: 185, z: 880, sx: 235, sz: 560, name: 'HOME TOWER' },
+  { x: 300, y: 215, z: -820, sx: 420, sz: -1180, name: 'THE LIGHTHOUSE' },
+  { x: 980, y: 235, z: -470, sx: 1150, sz: -780, name: 'PORT LANTERN TOWN' },
+  { x: 1330, y: 255, z: 430, sx: 1500, sz: 760, name: 'COPPER RIDGE' },
+  { x: 760, y: 225, z: 1430, sx: 900, sz: 1750, name: 'SOUTH LANTERN' },
+];
+
 // Buzzable landmarks: skim close (but not into) them for a near-miss bonus.
 export const LANDMARKS = [
   { x: 420, y: 95, z: -1180, name: 'BUZZED THE LIGHTHOUSE' },
